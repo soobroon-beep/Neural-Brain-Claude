@@ -229,15 +229,14 @@ ${ACTIONS}`;
   /* ───────── Recorrido guiado ───────── */
   let tourI = -1;
   const TOUR = [
-    {t: 'Bienvenido', go: n => n.go('home'), hl: '.nexus', text: 'Este es tu **núcleo neural**: el cerebro central se alimenta de todos tus **mini cerebros**, y ellos de **Nova Hub**, **VORTEX** e **InkBot**. Los destellos son información llegando. Toca un cerebro para abrirlo, o **arrastra archivos** encima para que los aprenda.'},
-    {t: 'Cerebros', go: n => n.go('home'), hl: '.brains', text: 'Cada tarjeta es un **cerebro** con su propio entrenamiento y nivel. Tus **bots** viven juntos en la carpeta **Bots**. Puedes crear los que quieras con **Nuevo cerebro**.'},
-    {t: 'Evolución', go: n => n.go('brain', {brain: n.snapshot().brains[0].id, tab: 'graph'}), hl: '.netcard', text: 'Aquí ves crecer a un cerebro: su **nivel**, la **red neuronal** (cada punto es algo que le diste y los destellos son cómo lo alimentas), su crecimiento y con qué lo alimentas. Toca un centro para ver sus elementos.'},
-    {t: 'Enseñanzas', go: n => n.go('brain', {tab: 'teach'}), hl: '.toolbar', text: 'En **Enseñanzas** le das lo que sabes: reglas, estrategias, traders, lecciones o notas. La **estrella** la vuelve **regla maestra**. Si pegas la transcripción de un video, la resumo en reglas.'},
-    {t: 'Recuerdos', go: n => n.go('brain', {tab: 'memories'}), hl: '#tabBody', text: 'Los **Recuerdos** llegan solos de tus apps cada pocas horas: lo que creas, completas o borras en Nova Hub y lo que haces en VORTEX. Con la **×** el cerebro lo olvida.'},
-    {t: 'Lo que sabe', go: n => n.go('brain', {tab: 'learned'}), hl: '.learn', text: 'Con todo eso escribe **«Lo que sé de ti»**: en qué estás, cómo operas, lo que repites y cómo mejorar. Aprende solo cada noche o con **Aprender ahora**. Abajo le dices **cómo quieres que te ayude**.'},
-    {t: 'Conexión con VORTEX', go: n => n.go('brain', {tab: 'config'}), hl: '#tabBody', text: 'En los **Ajustes del cerebro** eliges de qué app aprende y si se lo pasa a la **IA de VORTEX**: así «Analizar gráfico» y el «Briefing» usan tus reglas y estrategias.'},
-    {t: 'Preguntar', go: n => n.go('ask'), hl: '.askbar', text: 'Y en **Preguntar** platicas con cualquier cerebro: «¿qué errores repito?», «¿en qué proyectos me disperso?»… Para platicar con **todo a la vez** está **Mi IA**, su propia app (Ajustes → Mi IA).'},
-    {t: 'Ajustes', go: n => n.go('settings'), hl: '.appicons', text: 'En **Ajustes** pausas las conexiones, eliges el **icono de la app** y me configuras a mí. ¡Eso es todo! Cuando tengas dudas, tócame.'}
+    {t: 'Grafo de conocimiento', go: n => n.go('home'), hl: '#gBox', text: 'Este es tu **grafo**: el nodo central es tu cerebro y a su alrededor están tus **cerebros**, sus grupos y cada cosa que les diste. Las líneas punteadas son tus apps alimentándolos. Rueda o pellizca para acercar, arrastra para moverte y toca un nodo para abrirlo. Con el **rayo** ves cómo creció.'},
+    {t: 'Explorador', go: n => n.go('home'), hl: '#explorer', text: 'A la izquierda está el **explorador**: tus cerebros como carpetas, con sus enseñanzas, archivos y recuerdos. Tus **bots** viven juntos en la carpeta **Bots**. Puedes **soltar archivos** encima de un cerebro.'},
+    {t: 'Un cerebro', go: n => n.go('brain', {brain: n.snapshot().brains[0].id, tab: 'resumen'}), hl: '.props', text: 'Cada cerebro es como un documento: arriba sus **propiedades** (de dónde aprende, nivel, neuronas) y abajo sus secciones. En **Resumen** está su grafo local y cómo ha crecido.'},
+    {t: 'Enseñanzas', go: n => n.go('brain', {tab: 'teach'}), hl: '#tabBody', text: 'En **Enseñanzas** le das reglas, estrategias, traders, lecciones o notas. La **estrella** la vuelve **regla maestra**: siempre la toma en cuenta.'},
+    {t: 'Archivos', go: n => n.go('brain', {tab: 'files'}), hl: '#tabBody', text: 'En **Archivos** le sueltas PDFs, Word, textos o imágenes. Los leo aquí mismo, la IA saca lo importante y quedan guardados en ese cerebro.'},
+    {t: 'Lo que sabe', go: n => n.go('brain', {tab: 'learned'}), hl: '#tabBody', text: 'Con todo eso escribe **«Lo que sé de ti»**. Aprende solo cada noche o con **Aprender ahora**.'},
+    {t: 'Buscar', go: n => n.go('home'), hl: '#ribbon', text: 'Con **Ctrl K** (o la lupa) buscas cualquier cerebro, enseñanza, archivo o recuerdo y ejecutas acciones. A la derecha, el **panel de detalles** te dice cómo va el núcleo y lo que va llegando en vivo.'},
+    {t: 'Preguntar', go: n => n.go('ask'), hl: '.askbar', text: 'Y en **Preguntar** platicas con cualquier cerebro. Para platicar con **todo a la vez** está **Mi IA**. ¡Eso es todo! Cuando tengas dudas, tócame.'}
   ];
   function tourStep(i) {
     document.querySelectorAll('[data-nr-hl]').forEach(e => e.removeAttribute('data-nr-hl'));

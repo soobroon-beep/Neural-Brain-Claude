@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#03050a">
+<meta name="theme-color" content="#161618">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,36 +20,26 @@ if(window.NB_PC){document.getElementById('lnkManifest').href='manifest-pc2.json?
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
-<body>
-<div id="sky" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i></div>
-<div id="grid" aria-hidden="true"></div>
-<canvas id="net" aria-hidden="true"></canvas>
-
-<div id="boot" role="status" aria-label="Iniciando Neural Brain">
-  <div class="boot-core"><svg viewBox="0 0 180 180" fill="none"><g class="b1"><circle class="draw" cx="90" cy="90" r="86" stroke="rgba(57,208,255,.55)" stroke-width="1.2" stroke-dasharray="2 7"/></g><g class="b2"><path class="draw" d="M90 14a76 76 0 0 1 76 76" stroke="#9a7bff" stroke-width="2" stroke-linecap="round"/><path class="draw" d="M90 166a76 76 0 0 1-76-76" stroke="#39d0ff" stroke-width="2" stroke-linecap="round"/></g><circle class="draw" cx="90" cy="90" r="64" stroke="rgba(124,140,255,.35)" stroke-width="1"/></svg><div class="boot-orb"></div></div>
-  <div class="boot-txt" id="bootTxt">INICIALIZANDO NÚCLEO</div>
-  <div class="boot-bar"><i></i></div>
+<body class="out">
+<div id="boot" role="status" aria-label="Cargando Neural Brain"><svg class="lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><circle cx="4.5" cy="6" r="1.8"/><circle cx="19.5" cy="6" r="1.8"/><circle cx="6" cy="19" r="1.8"/><circle cx="18" cy="18.5" r="1.8"/><path d="M6 7l4 3.4M18 7l-4 3.4M7.3 17.6l3-3.4M16.7 17.2l-2.9-3"/></svg><b>Neural Brain</b><div class="ln"><i></i></div></div>
+<div id="welcome"></div>
+<header id="mtop"></header>
+<div id="ws">
+  <nav id="ribbon" aria-label="Acciones"></nav>
+  <aside id="explorer" aria-label="Explorador"></aside>
+  <section id="center"><div id="tabbar" role="tablist"></div><main id="main"></main></section>
+  <aside id="rpanel" aria-label="Panel de detalles"></aside>
 </div>
-
-<div id="app">
-  <aside id="side"></aside>
-  <main id="main"></main>
-</div>
-
-<nav id="dock" hidden>
-  <button data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M6.6 7.2 9.6 10.4M17.4 7.2l-3 3.2M6.6 16.8l3-3.2M17.4 16.8l-3-3.2"/></svg>Núcleo</button>
-  <button data-go="memories"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>Recuerdos</button>
-  <button class="plus" data-act="feedMenu" aria-label="Alimentar a tu cerebro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button data-go="ask"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10h6M9 13.5h4"/></svg>Preguntar</button>
-  <button data-go="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Ajustes</button>
-</nav>
-
-<div id="dropzone" aria-hidden="true"><div class="dz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Suelta sobre un cerebro <span id="dzWhere">o en el núcleo y yo lo acomodo</span></div></div>
-<section class="glass" id="ingest" aria-live="polite"></section>
+<footer id="status"></footer>
+<nav id="mbar"></nav>
+<div id="drawerBack"></div>
+<div id="peek" aria-hidden="true"></div>
+<div id="dropzone" aria-hidden="true"><div class="dz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Suelta para añadir <span id="dzWhere">· se acomoda solo en el cerebro que toca</span></div></div>
+<section id="ingest" aria-live="polite"></section>
 <input type="file" id="fileIn" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.tsv,.json,.html,.htm,.xml,.js,.ts,.py,.pine,.log,.yml,.yaml,.rtf,.srt,.vtt,image/*">
-
+<div id="pal" hidden role="dialog" aria-label="Buscar y comandos"></div>
 <div class="back" id="back"></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true"></section>
 <div id="toast" role="status"></div>
@@ -58,9 +48,9 @@ if(window.NB_PC){document.getElementById('lnkManifest').href='manifest-pc2.json?
 <script src="brain-learn.js"></script>
 <script src="ai-core-lib.js"></script>
 <script src="graphs.js"></script>
-<script src="core-viz.js"></script>
+<script src="graph-view.js"></script>
 <script src="ingest.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 <script src="neura.js"></script>
 </body>
 </html>

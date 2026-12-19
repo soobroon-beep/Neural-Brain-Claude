@@ -1,5 +1,5 @@
 'use strict';
-/* ═══════════ NEURAL BRAIN 4 · tu segundo cerebro ═══════════
+/* ═══════════ NEURAL BRAIN 5 · tu segundo cerebro ═══════════
    · Núcleo neural: un cerebro central que se alimenta de todos tus mini cerebros (y estos de tus apps).
    · Cada cerebro: lo que le enseñas, archivos que le sueltas, recuerdos de Nova Hub / VORTEX / InkBot y «Lo que sabe».
    · Los bots de Nova Bot Lab viven juntos en una carpeta.
@@ -68,7 +68,7 @@ function applyIcon(n, save) {
 
 /* ── Estado ── */
 const S = {user: null, ready: false, brains: [], notes: {}, events: [], ib: {}, evLimit: 600, conn: {novahub: true, vortex: true}, status: {}, chats: {}, chatLoaded: {},
-  view: 'home', cur: null, tab: 'graph', f: {kind: 'all', q: '', app: 'all'}, busy: false, open: new Set(), fresh: new Set(), ing: [], sideBots: false, viz: null};
+  view: 'home', cur: null, tab: 'graph', f: {kind: 'all', q: '', app: 'all'}, busy: false, open: new Set(), fresh: new Set(), ing: [], gv: null, lgv: null};
 let db = null, unsubs = [], noteUnsubs = {}, ibUnsubs = {};
 
 /* ── Utilidades ── */
@@ -156,11 +156,10 @@ function listenEvents() {
 function signal(items) {
   items.slice(0, 6).forEach((e, i) => setTimeout(() => {
     S.fresh.add(e.id); setTimeout(() => S.fresh.delete(e.id), 5000);
-    if (S.viz) S.viz.srcBurst(e.app);
     for (const b of S.brains) if (eventsOf(b).some(x => x.id === e.id)) setTimeout(() => vizBurst(b.id), 1200);
   }, i * 450));
 }
-function vizBurst(bid) { if (!S.viz) return; const b = S.brains.find(x => x.id === bid); S.viz.burst(b && isBot(b) ? 'bots' : bid, 4); }
+function vizBurst(bid) { for (const g of [S.gv, S.lgv]) if (g && g.alive()) g.burst(S.lgv === g ? 'core' : 'b:' + bid); }
 async function seedBrains() {
   let old = []; try { old = JSON.parse(localStorage.getItem('nb_brains') || '[]') || []; } catch {}
   const list = DEFAULT_BRAINS.map(b => Object.assign({}, b));
@@ -176,402 +175,9 @@ async function migrateLocal() {
 const brainRef = id => U().collection('brains').doc(id);
 const saveBrain = (id, patch) => brainRef(id).set(Object.assign({}, patch, {owner: firstName()}), {merge: true});
 
-/* ═══════════ Render ═══════════ */
-let rT = 0;
-function softRender() { clearTimeout(rT); rT = setTimeout(() => render(true), 60); }
-function render(soft) {
-  const m = $('#main'), dock = $('#dock');
-  if (!S.ready) return;
-  if (!S.user) { dock.hidden = true; $('#side').innerHTML = ''; m.innerHTML = welcome(); afterRender(); bootDone(); return; }
-  dock.hidden = false;
-  document.querySelectorAll('#dock [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === S.view || ((S.view === 'brain' || S.view === 'bots') && b.dataset.go === 'home')));
-  side();
-  if (!S.brains.length) { m.innerHTML = '<div class="skel"></div>'; return; }
-  bootDone();
-  if (S.view === 'home' && soft && $('#nexus') && S.homeSig === homeSig()) { patchHome(); return; } // el núcleo sigue latiendo: solo se actualizan los datos
-  const keepScroll = soft ? window.scrollY : 0, focus = document.activeElement && document.activeElement.id, val = focus && document.activeElement.value, sel = focus && document.activeElement.selectionStart;
-  if (S.view === 'ask' && soft && $('#chatLog')) { paintChat(); return; }
-  if (soft && S.view === 'brain' && S.tab === 'graph' && $('#netCv') && S.graphSig === graphSig()) return;
-  m.innerHTML = `<div class="view">${({home, brain: brainView, bots: botsView, memories: memoriesView, ask: askView, settings: settingsView})[S.view]()}</div>`;
-  if (soft) { m.firstElementChild.style.animation = 'none'; m.querySelectorAll('.stagger').forEach(x => x.classList.remove('stagger')); window.scrollTo(0, keepScroll); }
-  if (focus && $('#' + focus)) { const el = $('#' + focus); el.focus(); if (val != null && el.value !== val) el.value = val; try { el.setSelectionRange(sel, sel); } catch {} }
-  afterRender();
-}
-function afterRender() {
-  if (window.CoreViz) CoreViz.sweep(); if (!S.viz || !S.viz.alive()) S.viz = null;
-  if (window.BrainGraphs) { BrainGraphs.sweep(); mountGraphs(); }
-  mountNexus();
-  const seg = $('.seg'); if (seg) movePill(seg);
-  if (S.view === 'ask' || (S.view === 'brain' && S.tab === 'ask')) { paintChat(); loadChat(brain().id); }
-}
-function movePill(seg) { const on = seg.querySelector('button.on'), pill = seg.querySelector('.pill'); if (on && pill) { pill.style.left = on.offsetLeft + 'px'; pill.style.width = on.offsetWidth + 'px'; } }
-function go(v, opts) { S.view = v; if (opts && opts.brain) { S.cur = opts.brain; localStorage.setItem('nb3_cur', S.cur); } if (opts && opts.tab) S.tab = opts.tab; S.f.q = ''; window.scrollTo({top: 0}); render(); }
-
-/* ── Barra lateral (PC) ── */
-function side() {
-  const s = $('#side'); if (innerWidth < 980) { s.innerHTML = ''; return; }
-  const nav = (v, i, t) => `<button class="side-nav ${S.view === v || (v === 'home' && S.view === 'brain' && !isBot(brain())) ? 'on' : ''}" data-go="${v}">${ic(i)}${t}</button>`;
-  const per = brainLevels(), bots = botBrains();
-  const item = b => `<button class="side-nav side-brain ${S.view === 'brain' && S.cur === b.id ? 'on' : ''}" style="--c:${b.color}" data-brain="${b.id}" data-drop="${b.id}"><span class="dot"></span>${esc(b.name)}<span class="lv">NV ${per[b.id] ? per[b.id].level : 1}</span></button>`;
-  s.innerHTML = `<div class="side-brand"><img class="brandimg" src="${iconSrc(curIcon(), 96)}" alt="" width="44" height="44"><div><b>Neural Brain</b><small>NÚCLEO EN LÍNEA</small></div></div>
-    ${nav('home', 'net', 'Núcleo')}${nav('memories', 'clock', 'Recuerdos')}${nav('ask', 'chat', 'Preguntar')}${nav('settings', 'gear', 'Ajustes')}
-    <a class="side-nav" href="../mi-ia/" target="_blank" rel="noopener"><img src="../mi-ia/icons/icon-96.png" alt="" width="20" height="20">Mi IA<span style="margin-left:auto;opacity:.5">${ic('link')}</span></a>
-    <div class="side-sep">Cerebros</div>
-    ${regular().map(item).join('')}
-    ${bots.length ? `<button class="side-nav side-folder ${S.sideBots ? 'open' : ''} ${S.view === 'bots' ? 'on' : ''}" data-act="sideBots" style="--c:#9a7bff">${ic('folder')}Bots <span class="lv" style="margin-left:6px">${bots.length}</span><span class="chev">${ic('chev')}</span></button>
-      ${S.sideBots ? `<div class="side-sub">${bots.map(item).join('')}</div>` : ''}` : ''}
-    <div class="side-bottom"><button class="btn cy" data-act="pick" data-drop="${S.view === 'brain' ? S.cur : 'auto'}">${ic('upload')}Archivos</button><button class="btn pri" data-act="teach">${ic('plus', 2.2)}Enseñar</button></div>`;
-}
-
-/* ── Piezas visuales ── */
-const BRAIN_ART = `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M30 13c-4-4-11-3-13 2-5 0-8 5-6 9-4 3-4 9 0 12-1 5 3 9 8 9 2 4 7 5 11 2z"/><path d="M34 13c4-4 11-3 13 2 5 0 8 5 6 9 4 3 4 9 0 12 1 5-3 9-8 9-2 4-7 5-11 2z"/><path d="M22 21c3 1 5 4 4 7M17 33c4-1 7 1 8 4M42 21c-3 1-5 4-4 7M47 33c-4-1-7 1-8 4M32 15v34" opacity=".7"/><circle class="syn" cx="24" cy="27" r="1.8" fill="currentColor"/><circle class="syn" cx="40" cy="27" r="1.8" fill="currentColor"/><circle class="syn" cx="21" cy="39" r="1.8" fill="currentColor"/><circle class="syn" cx="43" cy="39" r="1.8" fill="currentColor"/><circle class="syn" cx="32" cy="32" r="2.2" fill="currentColor"/></svg>`;
-let hudN = 0;
-function coreNode(gs, tag) {
-  const k = 'h' + (++hudN), C = 527.8;
-  return `<button class="core-node" data-act="core" data-drop="auto" aria-label="Cerebro central · nivel ${gs.level}">
-    <svg class="core-hud" viewBox="0 0 200 200" fill="none" aria-hidden="true"><defs><linearGradient id="cg${k}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#39d0ff"/><stop offset=".6" stop-color="#7c6bff"/><stop offset="1" stop-color="#d45cff"/></linearGradient></defs>
-      <g class="r1"><circle cx="100" cy="100" r="97" stroke="rgba(157,180,255,.4)" stroke-width="4" stroke-dasharray=".7 4.4"/></g>
-      <g class="r2" stroke-linecap="round"><path d="M100 8a92 92 0 0 1 92 92" stroke="rgba(57,208,255,.75)" stroke-width="1.5"/><path d="M100 192a92 92 0 0 1-92-92" stroke="rgba(154,123,255,.75)" stroke-width="1.5"/><circle cx="100" cy="8" r="2.6" fill="#39d0ff"/><circle cx="100" cy="192" r="2.6" fill="#9a7bff"/></g>
-      <circle cx="100" cy="100" r="84" stroke="rgba(255,255,255,.07)" stroke-width="3"/>
-      <circle class="prog" cx="100" cy="100" r="84" stroke="url(#cg${k})" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${(gs.progress * C).toFixed(1)} ${C}" transform="rotate(-90 100 100)" style="filter:drop-shadow(0 0 4px #39d0ff)"/>
-      <g class="r3"><circle cx="100" cy="100" r="74" stroke="rgba(124,140,255,.4)" stroke-width="1" stroke-dasharray="12 6 2 6"/></g></svg>
-    <span class="core-orb"><span class="core-brain">${BRAIN_ART}</span></span>
-    <span class="core-tag" id="coreTag">${tag || `<b>NV ${gs.level}</b> · ${esc(gs.stage)}`}</span></button>`;
-}
-function brainLevels() { const G = window.BrainGraphs, o = {}; for (const b of S.brains) o[b.id] = G.stats(notesOf(b.id), eventsOf(b), b.learned); return o; }
-function homeData() {
-  const G = window.BrainGraphs; for (const b of S.brains) b._ev = eventsOf(b);
-  const notes = Object.values(S.notes).flat(), evs = allEvents();
-  const gs = CoreViz.globalStats(G, S.brains, notesOf, evs, notes);
-  return {G, gs, notes, evs, nb: regular(), bots: botBrains()};
-}
-function homeSig() { return [S.brains.map(b => [b.id, b.name, b.color, b.icon, b.kind || '', (b.sources || []).join('+')].join(':')).join('|'), S.conn.novahub, S.conn.vortex].join('#'); }
-function satNode(b, st) {
-  const w = Math.min(1, (st.week || 0) / 25);
-  return `<button class="sat" data-brain="${b.id}" data-drop="${b.id}" data-c="${b.color}" data-w="${w.toFixed(2)}" data-src="${(b.sources || []).join(',')}" style="--c:${b.color};--p:${st.progress.toFixed(3)}" aria-label="Cerebro ${esc(b.name)}, nivel ${st.level}">
-    <span class="sat-disc">${ic(b.icon)}</span><span class="sat-lv">${st.level}</span><span class="sat-name">${esc(b.name)}<small>${st.neurons} neuronas</small></span></button>`;
-}
-function folderSat(bots, per) {
-  const lv = Math.max(1, ...bots.map(b => per[b.id] ? per[b.id].level : 1)), wk = bots.reduce((a, b) => a + (per[b.id] ? per[b.id].week : 0), 0);
-  return `<button class="sat folder" data-go="bots" data-c="#9a7bff" data-w="${Math.min(1, wk / 25).toFixed(2)}" data-src="vortex" style="--c:#9a7bff;--p:1" aria-label="Carpeta de bots: ${bots.length}">
-    <span class="stack2"></span><span class="sat-disc">${ic('bot')}</span><span class="sat-lv">${bots.length}</span><span class="sat-name">Bots<small>NV ${lv} máx.</small></span></button>`;
-}
-function srcNode(app) {
-  const a = APP[app], st = (S.status || {})[app], on = app === 'inkbot' || S.conn[app] !== false, ok = app === 'inkbot' ? (S.ib && Object.values(S.ib).some(x => x.length)) : on && st && Date.now() - st.at < 3 * 3600e3;
-  return `<span class="src ${on ? '' : 'off'}" data-src="${app}" data-c="${a.c}"><span class="lg ${a.cls}">${a.s}</span>${a.n}<span class="pulse ${ok ? 'ok' : ''}"></span></span>`;
-}
-const clockHtml = () => { const d = new Date(); return `<b>${d.toLocaleTimeString('es-MX', {hour: '2-digit', minute: '2-digit'})}</b>${d.toLocaleDateString('es-MX', {weekday: 'short', day: 'numeric', month: 'short'}).toUpperCase()}`; };
-
-/* ── Inicio: el núcleo ── */
-function welcome() {
-  return `<div class="welcome view"><div class="wcore">${coreNode({level: 1, stage: 'Semilla', progress: .35}, '<b>EN ESPERA</b>')}</div><h1>Neural Brain</h1>
-    <p>Tu segundo cerebro. Un núcleo central que aprende de todos tus cerebros: lo que le enseñas, los archivos que le das y lo que haces en tus apps.</p>
-    <div class="steps"><div class="glass"><span class="lg lg-nh">NH</span><span><b>Nova Hub</b> · tus notas, proyectos, tareas y diario</span></div>
-    <div class="glass"><span class="lg lg-vx">VX</span><span><b>VORTEX</b> · cómo operas, tus bots, alertas e ideas</span></div>
-    <div class="glass"><span class="lg lg-fl">${ic('upload')}</span><span><b>Tus archivos</b> · PDFs, documentos e imágenes que le sueltas</span></div></div>
-    <button class="gbtn" data-act="login"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Entrar con Google</button>
-    <p style="font-size:12px">Usa la misma cuenta de Google de Nova Hub y VORTEX: así se conectan solas.</p></div>`;
-}
-function greetLine(gs) {
-  const last = Math.max(0, ...S.brains.map(b => (b.learned && b.learned.at) || 0));
-  return `Tu cerebro central está en etapa <b style="color:var(--text)">${esc(gs.stage)}</b>${last ? ' · aprendió ' + ago(last) : ''}`;
-}
-function home() {
-  const d = homeData(), {gs, nb, bots} = d, per = gs.per;
-  S.homeSig = homeSig();
-  const srcs = ['novahub', 'vortex'].concat(S.brains.some(b => (b.sources || []).includes('inkbot')) ? ['inkbot'] : []);
-  return `<div class="greet"><div><div class="kick"><i></i>Sistema en línea</div><h1><span>${firstName() ? 'Hola, ' + esc(firstName()) : 'Tu segundo cerebro'}</span></h1><p id="greetP">${greetLine(gs)}</p></div><div class="clock" id="hClock">${clockHtml()}</div></div>
-    <section class="glass nexus hero" id="nexus" data-drop="auto" aria-label="Núcleo neural: tu cerebro central y tus cerebros">
-      <canvas aria-hidden="true"></canvas>
-      ${srcs.map(srcNode).join('')}
-      ${coreNode(gs)}
-      ${nb.map(b => satNode(b, per[b.id])).join('')}${bots.length ? folderSat(bots, per) : ''}
-      <div class="nx-lab nx-bl">Señales <b id="nxHits">0</b> · ${nb.length} cerebros${bots.length ? ' · ' + bots.length + ' bots' : ''}</div>
-      <div class="nx-lab nx-br">Arrastra archivos aquí</div>
-    </section>
-    <div id="homeRest" class="stagger">${homeRest(d)}</div>`;
-}
-function homeRest(d) {
-  const {G, gs, notes, evs, nb, bots} = d, per = gs.per, files = notes.filter(isFile).length;
-  const stIdx = CoreViz.STAGES.filter(s => gs.level >= s[0]).length;
-  return `<div class="hstats">
-      <div class="glass stile evo"><div class="ring">${G.ring(gs.progress, '#7c8cff', 74)}<span>${gs.level}</span></div><div class="tx"><span class="k">Evolución del núcleo</span><b>${esc(gs.stage)}</b><small>${gs.next ? `${gs.toNext} pts para el nivel ${gs.level + 1} · siguiente etapa: ${esc(gs.next)}` : `${gs.toNext} pts para el nivel ${gs.level + 1}`}</small>
-        <div class="stages">${CoreViz.STAGES.map((s, i) => `<i class="${i < stIdx ? 'on' : ''}" title="${esc(s[1])}"></i>`).join('')}</div></div></div>
-      <div class="glass stile"><span class="k">Neuronas</span><b>${gs.neurons.toLocaleString('es-MX')}</b><small>${notes.length} enseñanzas</small></div>
-      <div class="glass stile"><span class="k">Esta semana</span><b style="color:#7fe3c4">+${gs.week}</b><small>cosas nuevas</small></div>
-      <div class="glass stile"><span class="k">Archivos</span><b>${files}</b><small>leídos y guardados</small></div>
-    </div>
-    <div class="hcols">
-      <div class="glass card"><div class="chead"><div><b>Flujo en vivo</b><small>Lo último que le llegó a tu cerebro.</small></div><span class="chip tiny live"><i></i>en vivo</span></div><div class="feed" id="feed">${feedRows(evs, notes)}</div></div>
-      <div class="glass card"><div class="chead"><div><b>Cómo crece · 30 días</b><small>Todo lo que ha aprendido, acumulado día con día.</small></div></div>${G.growthSVG(G.growth(notes, evs, 30), '#7c8cff')}
-        <div class="gleg"><span><i style="background:#7c8cff"></i>Total</span><span><i class="dash"></i>Enseñanzas y archivos</span><span><i style="background:#7c8cff;opacity:.55;height:8px"></i>Actividad del día</span></div></div>
-    </div>
-    <div class="eyebrow">Mis cerebros<button class="act" data-act="newBrain">+ Nuevo</button></div>
-    <div class="brains">${nb.map(b => brainCard(b, per[b.id])).join('')}${bots.length || botsSeen().length ? folderCard(bots, per) : ''}<button class="glass bcard newcard" data-act="newBrain">${ic('plus')}<b>Nuevo cerebro</b><small>Para entrenarlo de otra forma</small></button></div>
-    <div class="eyebrow">Fuentes</div>
-    <div class="conns">${connCard('novahub')}${connCard('vortex')}<button class="glass conn" data-act="pick" data-drop="auto" style="text-align:left"><span class="lg lg-fl">${ic('upload')}</span><div style="min-width:0"><b>Tus archivos</b><small>PDF, Word, textos e imágenes</small></div><span class="pulse ok"></span></button></div>`;
-}
-function feedRows(evs, notes) {
-  const items = evs.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 40).map(e => ({t: e.at || 0, id: e.id, e}))
-    .concat(notes.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20).map(n => ({t: n.createdAt || n.updatedAt || 0, id: 'n:' + n.id, n})))
-    .sort((a, b) => b.t - a.t).slice(0, 7);
-  if (!items.length) return `<div class="empty" style="padding:22px 8px">${ic('clock')}<b>Esperando señales</b>En cuanto tus apps sincronicen o le enseñes algo, aparece aquí.</div>`;
-  return items.map(x => {
-    let lg, top, title, to = [];
-    if (x.e) { const a = APP[x.e.app] || {s: '?', cls: 'lg-nb', n: x.e.app}; lg = `<span class="lg ${a.cls}">${a.s}</span>`; top = `${a.n} · ${capital(x.e.act || '')} ${x.e.type || ''}`; title = x.e.title || x.e.text || ''; to = S.brains.filter(b => !isBot(b) && (b._ev || []).some(y => y.id === x.e.id)); }
-    else { const b = S.brains.find(q => notesOf(q.id).some(y => y.id === x.n.id)); lg = isFile(x.n) ? `<span class="lg lg-fl">${ic(x.n.file && x.n.file.kind === 'image' ? 'img' : 'file')}</span>` : `<span class="lg lg-nb">${ic('learn')}</span>`; top = isFile(x.n) ? 'Archivo leído' : 'Le enseñaste · ' + (KIND_NAME[x.n.kind || 'nota'] || 'Nota'); title = isFile(x.n) ? (x.n.file || {}).name : x.n.text; if (b) to = [b]; }
-    return `<div class="fd ${S.fresh.has(x.id) ? 'new' : ''}">${lg}<div class="bd"><small>${esc(top)}</small><span>${esc(String(title || '').slice(0, 140))}</span></div><span class="to">${to.slice(0, 3).map(b => `<i style="--c:${b.color}" title="${esc(b.name)}"></i>`).join('')}</span><time>${agoShort(x.t)}</time></div>`;
-  }).join('');
-}
-function patchHome() {
-  const d = homeData(), gs = d.gs, r = $('#homeRest');
-  if (r) { r.classList.remove('stagger'); r.innerHTML = homeRest(d); }
-  const tg = $('#coreTag'); if (tg) tg.innerHTML = `<b>NV ${gs.level}</b> · ${esc(gs.stage)}`;
-  const pr = document.querySelector('#nexus .prog'); if (pr) pr.setAttribute('stroke-dasharray', `${(gs.progress * 527.8).toFixed(1)} 527.8`);
-  const gp = $('#greetP'); if (gp) gp.innerHTML = greetLine(gs);
-  document.querySelectorAll('#nexus .sat[data-brain]').forEach(el => { const st = gs.per[el.dataset.brain]; if (!st) return; el.style.setProperty('--p', st.progress.toFixed(3)); el.querySelector('.sat-lv').textContent = st.level; el.querySelector('.sat-name small').textContent = st.neurons + ' neuronas'; });
-}
-function mountNexus() {
-  const box = $('#nexus'); if (!box || box.dataset.on) return; box.dataset.on = '1';
-  S.viz = CoreViz.mount(box, {color: '#7c8cff', accent: '#39d0ff',
-    sats: [...box.querySelectorAll('.sat')].map(el => ({id: el.dataset.brain || 'bots', el, color: el.dataset.c, w: +el.dataset.w || 0, sources: (el.dataset.src || '').split(',').filter(Boolean)})),
-    srcs: [...box.querySelectorAll('.src')].map(el => ({key: el.dataset.src, el, color: el.dataset.c, on: !el.classList.contains('off')})),
-    onHit: n => { const h = $('#nxHits'); if (h) h.textContent = n.toLocaleString('es-MX'); }});
-}
-function connCard(app) {
-  const st = (S.status || {})[app], on = S.conn[app] !== false, a = APP[app];
-  const line = !on ? 'Desconectado' : st ? `${ago(st.at)} · ${st.items || 0} cosas vigiladas` : 'Esperando la primera sincronización';
-  return `<div class="glass conn"><span class="lg ${a.cls}">${a.s}</span><div style="min-width:0"><b>${a.n}</b><small>${line}</small></div><span class="pulse ${on && st && Date.now() - st.at < 3 * 3600e3 ? 'ok' : ''}"></span></div>`;
-}
-function brainCard(b, st) {
-  st = st || window.BrainGraphs.stats(notesOf(b.id), eventsOf(b), b.learned);
-  const ev = eventsOf(b), last = ev[0];
-  return `<button class="glass bcard" style="--c:${b.color}" data-brain="${b.id}" data-drop="${b.id}">
-    <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><span class="bicon lvl" style="--p:${st.progress.toFixed(3)}">${ic(b.icon)}</span><span class="chips" style="justify-content:flex-end"><span class="lvpill">NV ${st.level}</span>${(b.sources || []).map(s => APP[s] ? `<span class="chip tiny ${APP[s].chip}">${APP[s].n}</span>` : '').join('')}${b.toVortex ? `<span class="chip tiny c-vx">${ic('link')}IA VORTEX</span>` : ''}</span></div>
-    <div><h3>${esc(b.name)}</h3><div class="desc">${esc(b.desc || (last ? 'Último recuerdo: ' + capital(last.act) + ' ' + last.type : 'Enséñale algo o suéltale un archivo para empezar'))}</div></div>
-    <div class="bstats"><span><b>${notesOf(b.id).length}</b>enseñanzas</span><span><b>${ev.length}</b>recuerdos</span><span><b>${b.learned && b.learned.at ? agoShort(b.learned.at) : '—'}</b>aprendió</span><span class="sparkw">${window.BrainGraphs ? BrainGraphs.spark(notesOf(b.id), ev, b.color) : ''}</span></div></button>`;
-}
-function folderCard(bots, per) {
-  return `<button class="glass bcard folder" data-go="bots"><span class="layer l1"></span><span class="layer l2"></span>
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><span class="bicon">${ic('bot')}</span><span class="lvpill">${bots.length} ${bots.length === 1 ? 'BOT' : 'BOTS'}</span></div>
-    <div><h3>Bots</h3><div class="desc">${bots.length ? 'Tus bots de Nova Bot Lab, juntos: cada uno con su cerebro, sus experimentos y versiones.' : 'Conecta un bot de Nova Bot Lab para que su cerebro lo mejore cada noche.'}</div></div>
-    <div class="botnames">${bots.slice(0, 3).map(b => `<span><i class="${b.bot.auto !== false ? '' : 'off'}"></i>${esc(b.bot.name)} · NV ${per[b.id] ? per[b.id].level : 1}</span>`).join('')}${bots.length > 3 ? `<span style="opacity:.7">y ${bots.length - 3} más…</span>` : ''}</div></button>`;
-}
-
-/* ── Carpeta de bots ── */
-function botsView() {
-  const bots = botBrains(), per = brainLevels();
-  return `<div class="top"><button class="ib" data-go="home" aria-label="Volver">${ic('back', 2.2)}</button><div class="grow"><div class="kick" style="color:#c6a8ff"><i></i>Carpeta</div><h1>Bots</h1><p>Cada bot de Nova Bot Lab con su propio cerebro: aprende de sus experimentos y lo mejora solo cada noche (siempre a prueba, nunca con dinero real).</p></div></div>
-    <div class="brains stagger">${bots.map(b => brainCard(b, per[b.id])).join('')}<button class="glass bcard newcard" data-act="newBrain">${ic('bot')}<b>Conectar otro bot</b><small>Elige un bot de VORTEX para darle cerebro</small></button></div>`;
-}
-
-/* ── Un cerebro ── */
-const TABS = [['graph', 'Evolución', 'net'], ['teach', 'Enseñanzas', 'learn'], ['files', 'Archivos', 'file'], ['memories', 'Recuerdos', 'clock'], ['learned', 'Lo que sabe', 'wand'], ['ask', 'Preguntar', 'chat'], ['config', 'Ajustes', 'gear']];
-function brainView() {
-  const b = brain(), G = window.BrainGraphs, st = G.stats(notesOf(b.id), eventsOf(b), b.learned);
-  const sub = isBot(b) ? `Cerebro del bot «${esc(b.bot.name)}» de Nova Bot Lab · ${b.bot.auto !== false ? 'lo mejora solo cada noche' : 'mejora automática en pausa'}` : (b.sources || []).length ? 'Aprende de ' + b.sources.map(s => (APP[s] || {n: s}).n).join(' y ') + ', de lo que le enseñas y de tus archivos' : 'Aprende de lo que le enseñas y de los archivos que le sueltas';
-  return `<div class="glass bhero" style="--c:${b.color}" data-drop="${b.id}">
-      <div class="mini"><svg class="rg" viewBox="0 0 100 100" fill="none"><circle cx="50" cy="50" r="48" stroke="${b.color}" stroke-opacity=".4" stroke-dasharray="1 5"/></svg>${G.ring(st.progress, b.color, 96)}<span class="bicon">${ic(b.icon)}</span><span class="lvb">NV ${st.level}</span></div>
-      <div class="grow"><div class="kick" style="color:${b.color}"><i></i>${isBot(b) ? 'Cerebro de bot' : 'Mini cerebro'} · ${st.neurons} neuronas</div><h1>${esc(b.name)}</h1><p>${sub}${b.toVortex ? ' · le pasa su contexto a la IA de VORTEX' : ''}</p>
-        <div class="acts"><button class="btn pri" data-act="teach">${ic('plus', 2.2)}Enseñar</button><button class="btn cy" data-act="pick" data-drop="${b.id}">${ic('upload')}Archivos</button><button class="btn" data-act="learn" ${S.busy ? 'disabled' : ''}>${ic('wand')}${S.busy ? 'Aprendiendo…' : 'Aprender'}</button></div></div>
-      <button class="ib bback" data-go="${isBot(b) ? 'bots' : 'home'}" aria-label="Volver">${ic('x', 2)}</button></div>
-    <div class="glass seg" style="--c:${b.color}"><span class="pill"></span>${TABS.map(([k, t, i]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}" aria-label="${t}">${ic(i)}<span>${t}</span></button>`).join('')}</div>
-    <div id="tabBody" style="--c:${b.color}">${({graph: graphTab, teach: teachTab, files: filesTab, memories: () => timeline(eventsOf(b), true), learned: learnedTab, ask: () => chatBody(b), config: configTab})[S.tab](b)}</div>`;
-}
-function graphTab(b) {
-  const G = window.BrainGraphs, notes = notesOf(b.id), evs = eventsOf(b), st = G.stats(notes, evs, b.learned), hs = G.hubs(notes, evs), gr = G.growth(notes, evs, 30), max = Math.max(1, ...hs.map(h => h.items.length));
-  const tile = (v, l, i) => `<div class="glass gtile"><span class="gti">${ic(i)}</span><b>${v}</b><small>${l}</small></div>`;
-  return `<div class="ggrid stagger">
-    <div class="glass glevel"><div class="lvwrap">${G.ring(st.progress, b.color, 104)}<div class="lvnum"><b>${st.level}</b><small>nivel</small></div></div>
-      <div class="lvtx"><b>${st.level < 3 ? 'Cerebro recién nacido' : st.level < 6 ? 'Cerebro en crecimiento' : st.level < 10 ? 'Cerebro entrenado' : 'Cerebro experto'}</b><small>${st.toNext === 1 ? '1 punto' : st.toNext + ' puntos'} para el nivel ${st.level + 1}. Cada enseñanza o archivo suma 8, cada regla maestra 12 más, cada recuerdo 1 y aprender 40.</small>
-      <div class="lvbar"><i style="width:${(st.progress * 100).toFixed(0)}%;background:${b.color};box-shadow:0 0 10px ${b.color}"></i></div></div></div>
-    ${tile(st.neurons, 'neuronas', 'brain')}${tile(st.links, 'conexiones', 'net')}${tile('+' + st.week, 'esta semana', 'bolt')}
-  </div>
-  <div class="glass netcard"><div class="nethead"><div><b>Red neuronal</b><small>Cada punto es algo que le diste. Los destellos viajan al núcleo: así lo estás alimentando.</small></div><span class="chip tiny live"><i></i>en vivo</span></div>
-    <div class="netbox"><canvas id="netCv" aria-label="Red neuronal del cerebro ${esc(b.name)}"></canvas><div class="nettip" id="netTip" hidden></div></div>
-    <div class="chips netleg">${hs.slice(0, 9).map(h => `<button class="chip" data-hub="${esc(h.key)}"><span class="dotc" style="background:${h.color};box-shadow:0 0 8px ${h.color}"></span>${esc(h.name)} <span style="opacity:.6">${h.items.length}</span></button>`).join('')}</div></div>
-  ${isBot(b) ? botCard(b, evs) : ''}
-  <div class="g2">
-    <div class="glass gcard"><div class="nethead"><div><b>Crecimiento · 30 días</b><small>Todo lo que ha aprendido, acumulado día con día.</small></div></div>${G.growthSVG(gr, b.color)}
-      <div class="gleg"><span><i style="background:${b.color}"></i>Total</span><span><i class="dash"></i>Enseñanzas</span><span><i style="background:${b.color};opacity:.55;height:8px"></i>Actividad del día</span></div></div>
-    <div class="glass gcard"><div class="nethead"><div><b>Con qué lo alimentas</b><small>De dónde viene lo que sabe.</small></div></div>
-      ${hs.length ? `<div class="diet">${hs.slice(0, 8).map((h, i) => `<div class="drow"><span>${esc(h.name)}</span><div class="dbar"><i style="width:${(h.items.length / max * 100).toFixed(1)}%;background:linear-gradient(90deg,${h.color},${h.color}88);animation-delay:${i * 70}ms"></i></div><b>${h.items.length}</b></div>`).join('')}</div>` : `<div class="empty" style="padding:24px 8px">${ic('learn')}<b>Todavía sin datos</b>Enséñale algo o suéltale un archivo${(b.sources || []).length ? ', o espera los recuerdos de tus apps' : ''}.</div>`}
-    </div></div>`;
-}
-function graphSig() { const b = brain(); return b ? [b.id, b.color, notesOf(b.id).length, eventsOf(b).length, !!(b.learned && b.learned.text), (b.learned || {}).at, S.busy].join('|') : ''; }
-function botCard(b, evs) {
-  const ex = evs.filter(e => e.type === 'experimento del bot').sort((p, q) => (q.at || 0) - (p.at || 0)), ver = evs.filter(e => e.type === 'versión del bot').sort((p, q) => (q.at || 0) - (p.at || 0));
-  const won = ex.filter(e => /propuesta:/.test(e.title)).length;
-  const rows = ex.slice(0, 6).map(e => { const lines = String(e.text || '').split('\n').filter(l => /^- /.test(l)); const ok = lines.filter(l => /GANA/.test(l)).length; return `<div class="ev ${S.open.has(e.id) ? 'open' : ''}" data-ev="${esc(e.id)}"><span class="lg" style="background:${/propuesta:/.test(e.title) ? 'rgba(43,212,164,.16);color:#7fe3c4' : 'rgba(255,255,255,.05);color:var(--muted)'}">${ic(/propuesta:/.test(e.title) ? 'check' : 'clock')}</span><div class="bd" data-act="expandEv"><div class="what"><b>${esc(dayLabel(e.at))}</b> · ${lines.length} ideas probadas · ${ok} ganaron</div><div class="ttl">${esc(e.title.replace(/^.*? · /, ''))}</div><div class="more">${esc(e.text)}</div></div></div>`; }).join('');
-  return `<div class="glass gcard" style="margin-bottom:12px"><div class="nethead"><div><b>Experimentos del bot</b><small>Prueba ideas con velas reales; si una versión gana fuera de muestra se aplica sola A PRUEBA en la simulación en vivo, y si rinde peor que la anterior regresa sola y prueba otra variante.</small></div><span class="chip tiny ${b.bot.auto !== false ? 'live' : ''}">${b.bot.auto !== false ? '<i></i>mejora automática' : 'en pausa'}</span></div>
-    <div class="row" style="gap:18px;margin:4px 0 10px;font-size:12.5px;color:var(--muted)"><span><b style="color:var(--text);font-size:18px">${ex.length}</b> noches de prueba</span><span><b style="color:#7fe3c4;font-size:18px">${won}</b> propuestas</span><span><b style="color:var(--text);font-size:18px">${ver.length}</b> versiones</span></div>
-    ${rows ? `<div class="tl" style="border:1px solid var(--line)">${rows}</div>` : `<div class="empty" style="padding:18px 8px">${ic('bot')}<b>Esperando la primera noche</b>El reentrenamiento corre cada noche (00:17 de CDMX). Al día siguiente verás aquí qué probó y qué ganó.</div>`}</div>`;
-}
-function mountGraphs() { S.graphSig = graphSig();
-  const cv = $('#netCv'); if (!cv || cv.dataset.on) return; cv.dataset.on = '1'; const b = brain(), G = window.BrainGraphs, notes = notesOf(b.id), evs = eventsOf(b), st = G.stats(notes, evs, b.learned);
-  G.mountNet(cv, {name: b.name, color: b.color, hubs: G.hubs(notes, evs), learned: !!(b.learned && b.learned.text), total: st.neurons, level: st.level}, {tip: $('#netTip'), onHub: n => hubGo(n.key)});
-}
-function hubGo(key) { const isNote = key.startsWith('nt:'); if (key === 'nt:archivo') { S.tab = 'files'; render(); return; } S.tab = isNote ? 'teach' : 'memories'; S.f.kind = isNote ? (key === 'nt:master' ? 'master' : key.slice(3)) : 'all'; S.f.q = ''; S.f.app = 'all'; if (!isNote) S.f.fam = key.slice(3); render(); }
-function teachTab(b) {
-  const all = notesOf(b.id).filter(n => !isFile(n)), q = S.f.q.toLowerCase();
-  const f = all.filter(n => (S.f.kind === 'all' || (S.f.kind === 'master' ? n.master : (n.kind || 'nota') === S.f.kind)) && (!q || (n.text + ' ' + (n.author || '') + ' ' + (n.tags || []).join(' ')).toLowerCase().includes(q)))
-    .sort((a, c) => (c.master ? 1 : 0) - (a.master ? 1 : 0) || (c.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (c.updatedAt || c.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-  const cnt = k => k === 'all' ? all.length : k === 'master' ? all.filter(n => n.master).length : all.filter(n => (n.kind || 'nota') === k).length;
-  const kinds = [['all', 'Todo'], ['master', 'Reglas maestras'], ...KIND];
-  return `${b.toVortex ? `<div class="glass vxbanner"><span class="lg lg-vx" style="width:30px;height:30px;border-radius:10px;font-size:11px;flex:0 0 30px">VX</span><span><b>Conectado a la IA de VORTEX.</b> Tus reglas maestras, estrategias y lo que aprende de ti se usan en «Analizar gráfico» y en el «Briefing del día».</span></div>` : ''}
-    <div class="toolbar"><div class="glass search">${ic('search')}<input id="noteQ" placeholder="Buscar en lo que le enseñaste…" value="${esc(S.f.q)}" autocomplete="off"></div><button class="btn pri teachbtn" data-act="teach">${ic('plus', 2.2)}<span>Enseñar</span></button></div>
-    <div class="chips">${kinds.map(([k, t]) => cnt(k) || k === 'all' ? `<button class="chip ${S.f.kind === k ? 'on' : ''}" data-kind="${k}">${t} <span style="opacity:.6">${cnt(k)}</span></button>` : '').join('')}</div>
-    ${f.length ? `<div class="notes">${f.map(noteCard).join('')}</div>` : `<div class="empty">${ic('learn')}<b>${all.length ? 'Nada con ese filtro' : 'Enséñale algo'}</b>${all.length ? 'Prueba otra búsqueda.' : b.id === 'trading' || b.toVortex ? 'Tus reglas de trading, la estrategia de un trader que sigues (pega su explicación y la resumo) o una lección de una operación.' : 'Una idea, una regla, algo que aprendiste. Todo cuenta.'}</div>`}`;
-}
-function filesTab(b) {
-  const all = notesOf(b.id).filter(isFile).sort((a, c) => (c.createdAt || 0) - (a.createdAt || 0)), q = S.f.q.toLowerCase();
-  const f = all.filter(n => !q || (n.text + ' ' + ((n.file || {}).name || '') + ' ' + (n.tags || []).join(' ')).toLowerCase().includes(q));
-  return `<div class="toolbar"><div class="glass search">${ic('search')}<input id="noteQ" placeholder="Buscar en tus archivos…" value="${esc(S.f.q)}" autocomplete="off"></div></div>
-    <button class="dropcard" data-act="pick" data-drop="${b.id}"><span class="lg lg-fl">${ic('upload')}</span><span><b>Suéltale archivos a «${esc(b.name)}»</b>PDF, Word, textos, CSV o imágenes. Los leo aquí mismo, la IA saca lo importante y se guardan en este cerebro. ${innerWidth > 720 ? 'Arrástralos aquí o haz clic.' : 'Toca para elegirlos.'}</span></button>
-    ${f.length ? `<div class="notes">${f.map(fileCard).join('')}</div>` : `<div class="empty">${ic('file')}<b>${all.length ? 'Nada con esa búsqueda' : 'Aún sin archivos'}</b>${all.length ? '' : 'Lo que le sueltes aparece aquí con su resumen.'}</div>`}`;
-}
-function noteCard(n) {
-  if (isFile(n)) return fileCard(n);
-  const k = n.kind || 'nota', open = S.open.has(n.id);
-  return `<article class="glass note ${n.master ? 'master' : ''} ${open ? 'open' : ''}" data-note="${esc(n.id)}">
-    <div class="meta">${n.master ? `<span class="kind mst">Regla maestra</span>` : ''}${k !== 'nota' || !n.master ? `<span class="kind ${k}">${KIND_NAME[k] || k}</span>` : ''}${n.author ? `<span class="kind">${esc(n.author)}</span>` : ''}${(n.tags || []).slice(0, 4).map(t => `<span class="kind">#${esc(t)}</span>`).join('')}</div>
-    <div class="txt" data-act="expand">${esc(n.text)}</div>
-    <div class="foot"><span>${ago(n.updatedAt || n.createdAt)}</span><span class="sp"></span>
-      <button class="mini ${n.master ? 'gold' : ''}" data-act="master" title="${n.master ? 'Quitar de reglas maestras' : 'Hacer regla maestra (siempre la toma en cuenta)'}">${ic('star')}</button>
-      <button class="mini" data-act="editNote" title="Editar">${ic('edit')}</button><button class="mini" data-act="moveNote" title="Mover a otro cerebro">${ic('move')}</button><button class="mini" data-act="delNote" title="Olvidar">${ic('trash')}</button></div></article>`;
-}
-const fileExt = n => ((n.file || {}).name || '').split('.').pop().slice(0, 4).toUpperCase();
-function fthumb(f, kind) {
-  f = f || {}; kind = kind || f.kind;
-  return `<span class="fthumb">${f.thumb ? `<img src="${esc(f.thumb)}" alt="" loading="lazy">` : ic(kind === 'image' ? 'img' : 'file')}<em>${esc((f.name || '').split('.').pop().slice(0, 4).toUpperCase())}</em></span>`;
-}
-function fileCard(n) {
-  const f = n.file || {}, open = S.open.has(n.id);
-  const meta = [fileExt(n) || 'ARCHIVO', f.pages ? f.pages + ' págs' : '', f.size ? Ingest.size(f.size) : '', f.chars ? Math.round(f.chars / 1000) + 'k letras' : ''].filter(Boolean).join(' · ');
-  return `<article class="glass note file ${n.master ? 'master' : ''} ${open ? 'open' : ''}" data-note="${esc(n.id)}">
-    <div class="fhead">${fthumb(f)}<div style="min-width:0"><b>${esc(f.name || 'Archivo')}</b><small>${esc(meta)}</small></div></div>
-    <div class="meta"><span class="kind archivo">Archivo</span>${(n.tags || []).slice(0, 4).map(t => `<span class="kind">#${esc(t)}</span>`).join('')}</div>
-    <div class="txt" data-act="expand">${esc(fileSummary(n))}</div>
-    <div class="foot"><span>${ago(n.createdAt)}</span><span class="sp"></span>
-      <button class="mini" data-act="viewFile" title="Ver todo el contenido">${ic('eye')}</button>
-      <button class="mini ${n.master ? 'gold' : ''}" data-act="master" title="${n.master ? 'Quitar de reglas maestras' : 'Hacer regla maestra'}">${ic('star')}</button>
-      <button class="mini" data-act="moveNote" title="Mover a otro cerebro">${ic('move')}</button><button class="mini" data-act="delNote" title="Olvidar">${ic('trash')}</button></div></article>`;
-}
-function timeline(evs, inBrain) {
-  const app = S.f.app, q = S.f.q.toLowerCase();
-  const fam = S.f.fam, f = evs.filter(e => (!fam || window.BrainGraphs.family(e).n === fam) && (app === 'all' || e.app === app) && (!q || (e.title + ' ' + e.text + ' ' + e.type + ' ' + e.act).toLowerCase().includes(q)));
-  const apps = [...new Set(evs.map(e => e.app))];
-  let html = `<div class="toolbar"><div class="glass search">${ic('search')}<input id="evQ" placeholder="Buscar en tus recuerdos…" value="${esc(S.f.q)}" autocomplete="off"></div></div>`;
-  if (S.f.fam) html += `<div class="chips" style="margin-bottom:6px"><button class="chip on" data-act="clearFam">${ic('x')}${esc(S.f.fam)}</button></div>`;
-  if (apps.length > 1) html += `<div class="chips" style="margin-bottom:6px"><button class="chip ${app === 'all' ? 'on' : ''}" data-app="all">Todo</button>${apps.map(a => `<button class="chip ${APP[a] ? APP[a].chip : ''} ${app === a ? 'on' : ''}" data-app="${a}">${APP[a] ? APP[a].n : a}</button>`).join('')}</div>`;
-  if (!f.length) {
-    const b = inBrain && brain();
-    return html + `<div class="empty">${ic('clock')}<b>${evs.length ? 'Nada con ese filtro' : 'Todavía no hay recuerdos'}</b>${evs.length ? '' : b && !(b.sources || []).length ? 'Este cerebro solo aprende de lo que le enseñas y de tus archivos. En «Ajustes» puedes conectarle Nova Hub o VORTEX.' : 'En cuanto el conector sincronice (cada pocas horas), aquí aparece lo que haces en tus apps.'}</div>`;
-  }
-  let day = '', open = false;
-  for (const e of f) {
-    const d = dayLabel(e.at || 0);
-    if (d !== day) { if (open) html += '</div>'; html += `<div class="day">${esc(d)}</div><div class="glass tl">`; day = d; open = true; }
-    const a = APP[e.app] || {n: e.app, s: '?', cls: 'lg-nb'};
-    html += `<div class="ev ${S.open.has(e.id) ? 'open' : ''}" data-ev="${esc(e.id)}"><span class="lg ${a.cls}">${a.s}</span><div class="bd" data-act="expandEv"><div class="what"><b>${esc(capital(e.act))}</b> ${esc(e.type)}</div><div class="ttl">${esc(e.title || '')}</div>${e.text && e.text !== e.title ? `<div class="more">${esc(e.text)}</div>` : ''}</div><time>${hhmm(e.at)}</time><button class="mini" data-act="forget" title="Que lo olvide">${ic('x')}</button></div>`;
-  }
-  if (open) html += '</div>';
-  if (S.events.length >= S.evLimit) html += `<div class="row" style="justify-content:center;margin-top:16px"><button class="btn" data-act="moreEv">Cargar recuerdos más viejos</button></div>`;
-  return html;
-}
-function learnedTab(b) {
-  const l = b.learned || {}, ev = eventsOf(b).length, nn = notesOf(b.id).length;
-  return `<div class="glass learn hud">${l.text ? md(l.text) : `<div class="empty" style="padding:20px 10px">${ic('learn')}<b>Todavía no ha aprendido</b>Cuando tenga enseñanzas, archivos o recuerdos, pulsa «Aprender ahora». También aprende solo cada noche.</div>`}
-      <div class="lmeta">${ic('clock')}<span>${l.at ? 'Aprendió ' + ago(l.at) + (l.events != null ? ` con ${l.events} recuerdos y ${l.notes} enseñanzas` : '') : 'Sin aprendizaje todavía'}</span>${l.by ? `<span class="chip tiny">${esc(l.by)}</span>` : ''}</div>
-      <div class="row" style="margin-top:14px"><button class="btn pri" data-act="learn" ${S.busy || (!ev && !nn) ? 'disabled' : ''}>${ic('wand')}${S.busy ? 'Aprendiendo…' : 'Aprender ahora'}</button></div></div>
-    <div class="field"><label for="instr">Cómo quieres que te ayude este cerebro</label><textarea class="inp" id="instr" rows="4" maxlength="1500" placeholder="${b.toVortex ? 'Ej.: Sé directo. Recuérdame que no opere antes de noticias fuertes. Si veo una entrada fuera de mis reglas, dímelo. Opero 1h y 4h con máximo 2% de riesgo.' : 'Ej.: Ayúdame a no dejar proyectos a medias y a priorizar lo importante.'}">${esc(b.instructions || '')}</textarea>
-    <span class="hint">${ic('info')}Se guarda solo al salir del cuadro. Lo usa al aprender, al responderte${b.toVortex ? ' y en la IA de VORTEX' : ''}.</span></div>`;
-}
-function configTab(b) {
-  const src = s => `<button class="set" data-act="src" data-src="${s}"><span class="lg ${APP[s].cls}">${APP[s].s}</span><span class="bd"><b>Recuerdos de ${APP[s].n}</b><small>${s === 'inkbot' ? 'Historias y reels que creas, lo que te gusta y lo que no, los cambios que pides y sus vistas.' : s === 'novahub' ? 'Notas, proyectos, tareas, hábitos, recordatorios y diario.' : 'Seguimiento, alertas, ideas Long/Short, indicadores, scripts, bots y sus resultados, operaciones del diario y actualizaciones de la app.'}</small></span><span class="toggle ${(b.sources || []).includes(s) ? 'on' : ''}"></span></button>`;
-  return `<div class="field"><label for="bName">Nombre</label><input class="inp" id="bName" maxlength="40" value="${esc(b.name)}"></div>
-    <div class="field"><label for="bDesc">De qué trata <span style="font-weight:400;opacity:.7">(ayuda a acomodar tus archivos aquí)</span></label><input class="inp" id="bDesc" maxlength="140" value="${esc(b.desc || '')}"></div>
-    <div class="lbl">Icono</div><div class="icons">${BRAIN_ICONS.map(k => `<button class="${b.icon === k ? 'on' : ''}" data-icon="${k}" aria-label="${k}">${ic(k)}</button>`).join('')}</div>
-    <div class="lbl">Color</div><div class="colors">${COLORS.map(c => `<button class="${b.color === c ? 'on' : ''}" style="--sw:${c}" data-color="${c}" aria-label="Color ${c}"></button>`).join('')}</div>
-    ${isBot(b) ? `<div class="lbl">Bot conectado</div><div class="glass list"><div class="set"><span class="bicon" style="width:38px;height:38px;flex-basis:38px">${ic('bot')}</span><span class="bd"><b>${esc(b.bot.name)}</b><small>Nova Bot Lab · aprende de sus versiones, resultados, experimentos y paper trading.</small></span></div>
-      <button class="set" data-act="botAuto"><span class="bd"><b>Mejorarlo solo cada noche</b><small>El servidor prueba ideas (del entrenador, de este cerebro y del optimizador) con velas reales. Si una versión gana fuera de muestra sin más caída y sin romper tus reglas maestras, se aplica sola a prueba en la simulación en vivo; si ahí rinde peor que la anterior, regresa sola y prueba otra variante. Nunca opera con dinero real.</small></span><span class="toggle ${b.bot.auto !== false ? 'on' : ''}"></span></button>
-      <button class="set" data-act="botUnlink"><span class="bd"><b>Desconectar el bot</b><small>El cerebro conserva lo que aprendió.</small></span>${ic('x')}</button></div>`
-    : `<div class="lbl">De dónde aprende</div><div class="glass list">${src('novahub')}${src('vortex')}${src('inkbot')}</div>`}
-    <div class="lbl">Qué hace con lo que aprende</div><div class="glass list">
-      <button class="set" data-act="toVortex"><span class="bd"><b>Pasárselo a la IA de VORTEX</b><small>Sus reglas maestras, estrategias y lo que aprende de ti se usan en «Analizar gráfico» y el «Briefing del día». Nexus Pixel no lo toca.</small></span><span class="toggle ${b.toVortex ? 'on' : ''}"></span></button>
-      <button class="set" data-act="autoLearn"><span class="bd"><b>Aprender solo cada noche</b><small>Si hubo recuerdos o enseñanzas nuevas, actualiza «Lo que sabe» a las 3:20 a. m.</small></span><span class="toggle ${b.autoLearn !== false ? 'on' : ''}"></span></button></div>
-    <div class="row" style="margin-top:22px"><button class="btn danger" data-act="delBrain">${ic('trash')}Borrar este cerebro</button></div>`;
-}
-
-/* ── Recuerdos (todos) ── */
-function memoriesView() {
-  return `<div class="top"><div class="grow"><div class="kick"><i></i>Memoria</div><h1>Recuerdos</h1><p>Lo que haces en Nova Hub, VORTEX e InkBot llega aquí solo. Toca uno para ver el detalle; con la × el cerebro lo olvida.</p></div></div>${timeline(allEvents().sort((a, b) => (b.at || 0) - (a.at || 0)), false)}`;
-}
-
-/* ── Preguntar ── */
-function askView() {
-  const b = brain();
-  return `<div class="askhead"><span class="askorb ${S.busy ? 'think' : ''}" id="askOrb" style="--c:${b.color}"></span><div class="grow"><div class="kick"><i></i>Canal directo</div><h1 style="margin:4px 0 0;font-size:24px;letter-spacing:-.6px">Preguntar</h1><p style="margin:3px 0 0;color:var(--muted);font-size:13px">Platica con el cerebro que elijas: responde con lo que sabe de ti.</p></div></div>
-    <div class="chips" style="margin-bottom:14px">${S.brains.map(x => `<button class="chip ${x.id === b.id ? 'on' : ''}" data-askbrain="${x.id}" style="${x.id === b.id ? 'border-color:' + x.color + ';box-shadow:0 0 14px -4px ' + x.color : ''}">${ic(x.icon)}${esc(x.name)}</button>`).join('')}</div>${chatBody(b)}`;
-}
-function chatBody(b) {
-  const sug = b.toVortex || (b.sources || []).includes('vortex') ? ['¿Qué errores repito al operar?', '¿Estoy respetando mis reglas?', '¿En qué temporalidad y monedas me va mejor?', 'Resume mi estrategia en 5 reglas'] : (b.sources || []).includes('novahub') ? ['¿En qué he estado trabajando esta semana?', '¿Qué proyectos tengo abandonados?', '¿Qué hábitos estoy cumpliendo?', '¿Qué debería priorizar?'] : ['¿Qué sabes de mí?', 'Resume lo que te he enseñado', '¿Qué dicen mis archivos?', '¿Qué me falta enseñarte?'];
-  return `<div class="chat" id="chatLog" data-b="${b.id}"></div><div class="sugg" id="sugg">${sug.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-    <form class="askbar" id="askForm"><button type="button" class="ib" data-act="mic" data-target="askIn" aria-label="Dictar">${ic('mic')}</button><textarea id="askIn" rows="1" placeholder="Pregúntale a «${esc(b.name)}»…"></textarea><button class="ib send" aria-label="Enviar">${ic('send', 2.2)}</button></form>`;
-}
-async function loadChat(bid) {
-  if (S.chatLoaded[bid]) return; S.chatLoaded[bid] = true;
-  try { const s = await U().collection('brains').doc(bid).collection('chatHistory').orderBy('ts', 'desc').limit(40).get(); S.chats[bid] = s.docs.map(d => d.data()).reverse(); paintChat(); } catch {}
-}
-function paintChat() {
-  const log = $('#chatLog'); if (!log) return; const b = brain(log.dataset.b), arr = S.chats[b.id] || [];
-  const sg = $('#sugg'); if (sg) sg.hidden = arr.length > 0;
-  const orb = $('#askOrb'); if (orb) orb.classList.toggle('think', S.busy);
-  log.innerHTML = arr.length ? arr.map(m => m.role === 'user' ? `<div class="msg user">${esc(m.content)}</div>` : `<div class="glass msg ai ${m.typing ? 'typing' : ''}">${m.typing ? '<span class="dots"><i></i><i></i><i></i></span>' : md(m.content)}</div>`).join('') + `<div class="row" style="justify-content:center"><button class="chip" data-act="clearChat">${ic('trash')}Borrar conversación</button></div>`
-    : `<div class="empty">${ic('chat')}<b>Pregúntale lo que quieras</b>Responde con lo que le enseñaste, tus archivos, lo que sabe de ti y tus recuerdos de ${(b.sources || []).map(s => (APP[s] || {n: s}).n).join(' y ') || 'este cerebro'}.</div>`;
-}
-async function ask(q) {
-  q = String(q || '').trim(); if (!q || S.busy) return; const b = brain($('#chatLog') ? $('#chatLog').dataset.b : null);
-  const arr = S.chats[b.id] = S.chats[b.id] || []; const um = {id: uid(), role: 'user', content: q, ts: Date.now()}; arr.push(um);
-  const tm = {role: 'assistant', typing: true, content: ''}; arr.push(tm); S.busy = true; paintChat(); scrollEnd();
-  U().collection('brains').doc(b.id).collection('chatHistory').doc(um.id).set(um).catch(() => {});
-  try {
-    const hist = arr.filter(m => !m.typing).slice(-9, -1).map(m => ({role: m.role, content: m.content}));
-    const r = await L.chat([{role: 'system', content: L.askSystem(b, notesOf(b.id), eventsOf(b), q, firstName()) + (window.VozLimpia ? VozLimpia.HINT : '')}, ...hist, {role: 'user', content: q}], {maxTokens: 1200});
-    Object.assign(tm, {id: uid(), content: r.text, ts: Date.now(), typing: false}); delete tm.typing;
-    U().collection('brains').doc(b.id).collection('chatHistory').doc(tm.id).set({id: tm.id, role: 'assistant', content: tm.content, ts: tm.ts}).catch(() => {});
-  } catch (e) { Object.assign(tm, {content: '**No pude pensar ahora mismo.** La IA gratuita no respondió; inténtalo en un momento.', typing: false}); delete tm.typing; }
-  S.busy = false; paintChat(); scrollEnd();
-}
-const scrollEnd = () => setTimeout(() => window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}), 30);
-
-/* ── Ajustes generales ── */
-function settingsView() {
-  const u = S.user, row = (app) => { const st = S.status[app], on = S.conn[app] !== false; return `<button class="set" data-act="conn" data-app="${app}"><span class="lg ${APP[app].cls}">${APP[app].s}</span><span class="bd"><b>${APP[app].n}</b><small>${on ? (st ? `Última sincronización ${ago(st.at)} · ${st.items || 0} cosas vigiladas` : 'Conectado · esperando la primera sincronización') : 'Pausado: no se guarda nada nuevo de esta app'}</small></span><span class="toggle ${on ? 'on' : ''}"></span></button>`; };
-  return `<div class="top"><div class="grow"><div class="kick"><i></i>Configuración</div><h1>Ajustes</h1><p>Tu cuenta y qué alimenta a tu cerebro.</p></div></div>
-    <div class="glass list"><div class="set"><img src="${esc(u.photoURL || 'icon-96.png')}" alt="" width="42" height="42" style="border-radius:14px"><span class="bd"><b>${esc(u.displayName || 'Tu cuenta')}</b><small>${esc(u.email || '')}</small></span><button class="btn" data-act="logout">${ic('logout')}Salir</button></div></div>
-    <div class="eyebrow">Conexiones</div><div class="glass list">${row('novahub')}${row('vortex')}</div>
-    <p class="hint">${ic('info')}El conector corre en el servidor cada pocas horas aunque tengas todo cerrado. Busca tu cuenta de Nova Hub y VORTEX por este mismo correo de Google. No agrega nada a esas apps: solo mira y te lo trae aquí.</p>
-    <div class="eyebrow">Archivos</div>
-    <div class="glass list"><button class="set" data-act="pick" data-drop="auto"><span class="lg lg-fl">${ic('upload')}</span><span class="bd"><b>Alimentar con archivos</b><small>PDF, Word (.docx), textos, CSV, código e imágenes de hasta 40 MB. Se leen en tu dispositivo; se guardan el texto, un resumen y una miniatura en el cerebro que toca (el archivo original no se sube).</small></span>${ic('chev')}</button></div>
-    <div class="eyebrow">Tu IA personal</div>
-    <div class="glass list"><a class="set" href="../mi-ia/" target="_blank" rel="noopener" style="text-decoration:none"><img src="../mi-ia/icons/icon-192.png" alt="" width="46" height="46" style="border-radius:14px"><span class="bd"><b>Mi IA</b><small>Su propia app: platica con tu IA personal, que usa todos tus cerebros, tus apps, tu agenda y tus bots. Instálala en tu celular desde ahí.</small></span>${ic('link')}</a></div>
-    <div class="eyebrow">Tu guía</div>
-    <div class="glass list"><div class="set"><span class="nrset">${window.NeuraFace ? NeuraFace(54) : ''}</span><span class="bd"><b>Neura</b><small>Te explica cada cosa, cómo se conecta todo y cómo va cada cerebro. Te lleva a donde quieras y hace un recorrido guiado.</small></span><button class="btn" data-act="neuraOpen">Hablar</button></div>
-      <button class="set" data-act="neuraOn"><span class="bd"><b>Mostrar a Neura</b><small>Se asoma en la orilla de la pantalla.</small></span><span class="toggle ${!window.Neura || Neura.cfg().on ? 'on' : ''}"></span></button>
-      <button class="set" data-act="neuraTips"><span class="bd"><b>Consejos de vez en cuando</b><small>Se asoma con un tip según dónde estés.</small></span><span class="toggle ${!window.Neura || Neura.cfg().tips ? 'on' : ''}"></span></button></div>
-    <div class="eyebrow">Icono de la app</div>
-    <div class="glass appicons">${APP_ICONS.map((nm, i) => `<button class="aic ${curIcon() === i + 1 ? 'on' : ''}" data-appicon="${i + 1}" aria-label="Icono ${nm}"><img src="${iconSrc(i + 1, 192)}" alt="" loading="lazy"><span>${nm}${i === 0 ? ' · principal' : ''}</span></button>`).join('')}</div>
-    <p class="hint">${ic('info')}En el navegador cambia al instante. Si ya instalaste Neural Brain en tu celular, desinstálala y vuelve a instalarla para ver el icono nuevo en tu pantalla de inicio.</p>
-    <div class="eyebrow">Tus datos</div><div class="glass list">
-      <button class="set" data-act="export"><span class="bd"><b>Descargar todo mi cerebro</b><small>Un archivo con tus cerebros, enseñanzas, resúmenes de archivos, lo aprendido y tus recuerdos recientes.</small></span>${ic('down')}</button>
-      <a class="set" href="legacy.html" style="text-decoration:none"><span class="bd"><b>Versión anterior</b><small>La interfaz vieja de Neural Brain, por si necesitas algo de ahí.</small></span>${ic('back')}</a></div>
-    <p class="hint mono" style="text-align:center;margin-top:26px;font-size:10.5px;letter-spacing:.14em">NEURAL BRAIN 4.0 · NÚCLEO NEURAL · IA GRATUITA DE MODELOS ABIERTOS</p>`;
-}
-
 /* ═══════════ Hojas ═══════════ */
 const sheetOpen = () => $('#sheet').classList.contains('on');
-function openSheet(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#back').classList.add('on'); $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0; setTimeout(() => { const t = $('#sheet textarea, #sheet input'); if (t && innerWidth > 720) t.focus(); }, 300); }
+function openSheet(html) { $('#sheet').innerHTML = '<button class="ibt sx" data-act="closeSheet" aria-label="Cerrar">' + ic('x') + '</button>' + html; $('#back').classList.add('on'); $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0; setTimeout(() => { const t = $('#sheet textarea, #sheet input'); if (t && innerWidth > 720) t.focus(); }, 300); }
 function closeSheet() { $('#back').classList.remove('on'); $('#sheet').classList.remove('on'); stopMic(); }
 let T = null; // borrador de enseñanza
 function teachSheet(note) {
@@ -588,7 +194,7 @@ function paintTeach() {
       <textarea class="inp" id="tText" rows="6" placeholder="${T.kind === 'regla' ? 'Ej.: No abro operación si el precio está debajo de la nube de Nova Nexus.' : T.kind === 'trader' ? 'Pega aquí lo que explica: entradas, salidas, stop, indicadores…' : T.kind === 'leccion' ? 'Ej.: Perdí en SOL por entrar antes del cierre de vela de 4h.' : 'Escribe o dicta…'}">${esc(T.text)}</textarea></div>
     <div class="row" style="margin-top:10px"><button class="chip" data-act="mic" data-target="tText">${ic('mic')}Dictar</button><button class="chip" data-act="distill" id="distillBtn" ${T.text.length > 400 ? '' : 'hidden'}>${ic('wand')}Resumir en reglas con IA</button>${T.id ? '' : `<button class="chip" data-act="pick" data-drop="${T.bid}">${ic('upload')}Mejor subir un archivo</button>`}</div>
     <div class="field"><label for="tTags">Etiquetas (opcional)</label><input class="inp" id="tTags" placeholder="btc, 4h, riesgo" value="${esc(T.tags)}"></div>
-    <div class="glass list" style="margin-top:14px"><button class="set" data-act="tmaster"><span class="bd"><b>Regla maestra</b><small>Siempre la toma en cuenta${b.toVortex ? ' (también la IA de VORTEX)' : ''}, y te avisa si algo la rompe.</small></span><span class="toggle ${T.master ? 'on' : ''}"></span></button></div>
+    <div style="margin-top:8px"><button class="set" data-act="tmaster"><span class="bd"><b>Regla maestra</b><small>Siempre la toma en cuenta${b.toVortex ? ' (también la IA de VORTEX)' : ''}, y te avisa si algo la rompe.</small></span><span class="toggle sw lg ${T.master ? 'on' : ''}"></span></button></div>
     <div class="row" style="margin-top:18px"><button class="btn" data-act="closeSheet">Cancelar</button><button class="btn pri" style="flex:1" data-act="saveNote">${ic('check', 2.2)}Guardar</button></div>`);
 }
 function readTeach() { if (!T || !$('#tText')) return; T.text = $('#tText').value; T.tags = $('#tTags').value; if ($('#tAuthor')) T.author = $('#tAuthor').value; }
@@ -620,26 +226,16 @@ async function createBrain() {
   const id = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) + '-' + Date.now().toString(36).slice(-4);
   const sources = [...document.querySelectorAll('[data-nbs].on')].map(b => b.dataset.nbs);
   await saveBrain(id, {name, desc: $('#nbDesc').value.trim(), icon: T.icon, color: T.color, sources, toVortex: false, order: S.brains.length, createdAt: Date.now()});
-  closeSheet(); go('brain', {brain: id, tab: 'graph'}); toast('Cerebro creado: ya está conectado al núcleo');
+  closeSheet(); go('brain', {brain: id}); toast('Cerebro creado: ya aparece en tu grafo');
 }
 function feedMenu() {
   const tgt = S.view === 'brain' ? S.cur : 'auto';
-  openSheet(`<div class="kick"><i></i>Alimentar</div><h2 style="margin-top:6px">¿Qué le das a tu cerebro?</h2><div class="sub">Todo lo que le das lo hace crecer y lo vuelve más listo.</div>
+  openSheet(`<h2>¿Qué le das a tu cerebro?</h2><div class="sub">Todo lo que le das lo hace crecer y lo vuelve más listo.</div>
     <div class="tiles">
-      <button class="tile" data-act="teach"><span class="lg lg-nb">${ic('learn')}</span><div><b>Enseñar algo</b><br><small>Una regla, estrategia, idea o lección</small></div></button>
-      <button class="tile" data-act="pick" data-drop="${tgt}"><span class="lg lg-fl">${ic('upload')}</span><div><b>Subir archivos</b><br><small>PDF, Word, textos o imágenes${tgt === 'auto' ? ': yo los acomodo' : ''}</small></div></button>
-      <button class="tile" data-act="newBrain"><span class="lg lg-vx">${ic('brain')}</span><div><b>Nuevo cerebro</b><br><small>Para entrenarlo de otra forma</small></div></button>
+      <button class="tile" data-act="teach">${ic('learn')}<div><b>Enseñar algo</b><br><small>Una regla, estrategia, idea o lección</small></div></button>
+      <button class="tile" data-act="pick" data-drop="${tgt}">${ic('upload')}<div><b>Subir archivos</b><br><small>PDF, Word, textos o imágenes${tgt === 'auto' ? ': yo los acomodo' : ''}</small></div></button>
+      <button class="tile" data-act="newBrain">${ic('brain')}<div><b>Nuevo cerebro</b><br><small>Para entrenarlo de otra forma</small></div></button>
     </div>`);
-}
-function coreSheet() {
-  const d = homeData(), gs = d.gs, tot = Math.max(1, gs.xp);
-  const rows = S.brains.slice().sort((a, b) => (gs.per[b.id] || {xp: 0}).xp - (gs.per[a.id] || {xp: 0}).xp).slice(0, 10);
-  openSheet(`<div class="kick"><i></i>Núcleo neural</div><h2 style="margin-top:6px">Tu cerebro central · ${esc(gs.stage)}</h2><div class="sub">Se alimenta de todos tus cerebros. Cada enseñanza, archivo y recuerdo lo hace crecer. Nivel ${gs.level} · ${gs.xp.toLocaleString('es-MX')} pts.</div>
-    <div class="bar" style="height:8px"><i style="width:${(gs.progress * 100).toFixed(0)}%"></i></div>
-    <div class="lbl">Etapas</div><div class="chips">${CoreViz.STAGES.map(s => `<span class="chip tiny ${gs.level >= s[0] ? 'on' : ''}">${gs.level >= s[0] ? ic('check') : ''}${esc(s[1])} · NV ${s[0]}</span>`).join('')}</div>
-    <div class="lbl">Quién lo alimenta más</div>
-    <div class="diet">${rows.map(b => { const x = (gs.per[b.id] || {xp: 0}).xp; return `<div class="drow"><span style="color:var(--text)">${esc(b.name)}</span><div class="dbar"><i style="width:${(x / tot * 100).toFixed(1)}%;background:linear-gradient(90deg,${b.color},${b.color}88)"></i></div><b>${Math.round(x / tot * 100)}%</b></div>`; }).join('')}</div>
-    <div class="row" style="margin-top:20px"><button class="btn pri" style="flex:1" data-go="ask">${ic('chat')}Preguntar</button><button class="btn cy" style="flex:1" data-act="pick" data-drop="auto">${ic('upload')}Archivos</button><a class="btn" style="flex:1" href="../mi-ia/" target="_blank" rel="noopener">${ic('link')}Mi IA</a></div>`);
 }
 function moveSheet(nid, from) {
   const n = notesOf(from).find(x => x.id === nid); if (!n) return;
@@ -664,7 +260,7 @@ async function viewFile(nid, bid) {
   const n = notesOf(bid).find(x => x.id === nid); if (!n) return; const f = n.file || {};
   openSheet(`<h2 style="word-break:break-word">${esc(f.name || 'Archivo')}</h2><div class="sub mono">${esc([fileExt(n), f.pages ? f.pages + ' págs' : '', f.size ? Ingest.size(f.size) : '', 'guardado ' + ago(n.createdAt)].filter(Boolean).join(' · '))}</div>
     ${f.thumb ? `<img class="bigthumb" src="${esc(f.thumb)}" alt="">` : ''}
-    <div class="lbl">Lo que aprendió</div><div class="glass" style="padding:14px 16px;border-radius:16px">${md(fileSummary(n))}</div>
+    <div class="lbl">Lo que aprendió</div><div class="panel pad">${md(fileSummary(n))}</div>
     <div class="lbl">Contenido</div><div class="fullfile" id="fullFile"><span class="dots"><i></i><i></i><i></i></span></div>
     <div class="row" style="margin-top:16px"><button class="btn" data-act="closeSheet">Cerrar</button><button class="btn" data-act="dlFile" data-nid="${esc(nid)}" data-bid="${esc(bid)}">${ic('down')}Descargar texto</button></div>`);
   try {
@@ -683,7 +279,6 @@ async function feedFiles(list, target) {
   closeSheet();
   const jobs = files.map(f => ({id: uid(), f, name: f.name, size: f.size, kind: Ingest.kindOf(f), st: 'en fila'}));
   S.ing = S.ing.filter(j => j.st !== 'listo' && j.st !== 'error').concat(jobs); paintIngest();
-  if (S.viz) S.viz.drop(null);
   for (const j of jobs) await processJob(j, target);
 }
 async function processJob(j, target) {
@@ -719,7 +314,7 @@ function paintIngest() {
       : j.st === 'elegir' ? '¿A qué cerebro va?' : j.st === 'error' ? `<span class="err">${esc(j.msg || 'Error')}</span>` : `<span class="spin"></span>${j.st === 'leyendo' ? 'Leyendo…' : j.st === 'pensando' ? 'La IA lo resume y elige cerebro…' : 'En fila…'}`;
     return `<div class="ing">${fthumb({thumb: j.thumb, name: j.name}, j.kind)}<div class="bd"><b>${esc(j.name)}</b><small>${st}</small>${j.st === 'elegir' ? `<div class="pick">${S.brains.map(x => `<button class="chip tiny" data-act="ingPick" data-job="${j.id}" data-bid="${x.id}" style="border-color:${x.color}66">${esc(x.name)}</button>`).join('')}</div>` : ''}</div></div>`;
   };
-  el.innerHTML = `<div class="ing-h"><span class="lg lg-fl" style="width:30px;height:30px;flex-basis:30px;border-radius:10px">${ic('upload')}</span><b>${busy ? 'Alimentando tu cerebro…' : pick ? 'Falta elegir cerebro' : 'Listo: tu cerebro lo aprendió'}</b><small>${done}/${S.ing.length}</small><button class="mini" data-act="ingClose" aria-label="Cerrar">${ic('x')}</button></div><div class="ing-l">${S.ing.map(row).join('')}</div>`;
+  el.innerHTML = `<div class="ing-h"><span class="tg t-fl">${ic('upload')}</span><b>${busy ? 'Alimentando tu cerebro…' : pick ? 'Falta elegir cerebro' : 'Listo: tu cerebro lo aprendió'}</b><small>${done}/${S.ing.length}</small><button class="mini" data-act="ingClose" aria-label="Cerrar">${ic('x')}</button></div><div class="ing-l">${S.ing.map(row).join('')}</div>`;
   el.classList.add('on');
   clearTimeout(S.ingT); if (!busy && !pick) S.ingT = setTimeout(() => { S.ing = []; paintIngest(); }, 8000);
 }
@@ -748,16 +343,435 @@ function mic(btn) {
   rec.onend = () => { if (VL && said) { el.value = base + (VL.clean(said) || said); el.dispatchEvent(new Event('input', {bubbles: true})); } stopMic(); }; rec.onerror = () => stopMic(); rec.start();
 }
 
+/* ═══════════ Espacio de trabajo ═══════════
+   Ribbon · Explorador (árbol de cerebros y carpeta de bots) · Pestañas · Vista central · Panel derecho · Barra de estado.
+   En celular: barra superior, cajones laterales y barra inferior. */
+const STAGES = [[1, 'Semilla'], [3, 'Despertando'], [5, 'Conectando'], [8, 'Consciente'], [12, 'Sabio'], [17, 'Trascendente']];
+const mobile = () => innerWidth <= 900;
+const SUBS = [['resumen', 'Resumen', 'net'], ['teach', 'Enseñanzas', 'learn'], ['files', 'Archivos', 'file'], ['memories', 'Recuerdos', 'clock'], ['learned', 'Lo que sabe', 'wand'], ['ask', 'Chat', 'chat'], ['config', 'Ajustes', 'gear']];
+const SUBMAP = {graph: 'resumen', teach: 'teach', files: 'files', memories: 'memories', learned: 'learned', ask: 'ask', config: 'config'};
+const VIEWS = {graph: ['Grafo', 'net'], memories: ['Recuerdos', 'clock'], ask: ['Preguntar', 'chat'], settings: ['Ajustes', 'gear'], bots: ['Bots', 'folder']};
+const UI = (() => { try { return JSON.parse(localStorage.getItem('nb5_ui') || '{}'); } catch { return {}; } })();
+UI.tabs = Array.isArray(UI.tabs) && UI.tabs.length ? UI.tabs : [{k: 'graph'}]; UI.ti = Math.min(UI.ti || 0, UI.tabs.length - 1);
+UI.open = UI.open || {bots: false}; UI.rp = UI.rp !== false; UI.exp = UI.exp !== false; UI.hide = UI.hide || []; UI.gctl = !!UI.gctl;
+const saveUI = () => { try { localStorage.setItem('nb5_ui', JSON.stringify(UI)); } catch {} };
+const tab = () => UI.tabs[UI.ti] || UI.tabs[0];
+function syncView() { const t = tab(); S.view = t.k === 'brain' ? 'brain' : t.k; if (t.id) S.cur = t.id; S.tab = t.sub || 'resumen'; }
+function go(v, opts) {
+  opts = opts || {}; if (v === 'home') v = 'graph';
+  const id = v === 'brain' ? (opts.brain || S.cur) : null, sub = v === 'brain' ? (SUBMAP[opts.tab] || opts.tab || null) : null;
+  let i = UI.tabs.findIndex(t => t.k === v && (v !== 'brain' || t.id === id));
+  if (i < 0) { if (mobile()) { UI.tabs[UI.ti] = {k: v, id: id || undefined, sub: sub || 'resumen'}; i = UI.ti; } else { UI.tabs.splice(UI.ti + 1, 0, {k: v, id: id || undefined, sub: sub || 'resumen'}); i = UI.ti + 1; } }
+  else if (sub) UI.tabs[i].sub = sub;
+  UI.ti = i; if (id) { S.cur = id; localStorage.setItem('nb3_cur', id); }
+  S.f = {kind: 'all', q: '', app: 'all', fam: opts.fam || ''}; saveUI(); syncView();
+  document.body.classList.remove('d-exp', 'd-rp'); $('#main').scrollTop = 0; render();
+}
+function closeTab(i) { UI.tabs.splice(i, 1); if (!UI.tabs.length) UI.tabs = [{k: 'graph'}]; if (UI.ti >= i) UI.ti = Math.max(0, UI.ti - 1); saveUI(); syncView(); render(); }
+function setSub(sub) { tab().sub = sub; S.f = {kind: 'all', q: '', app: 'all', fam: ''}; saveUI(); syncView(); $('#main').scrollTop = 0; render(); }
+
+/* ── Datos globales ── */
+function globalStats() {
+  const G = window.BrainGraphs; let xp = 0; const per = {};
+  for (const b of S.brains) { const st = G.stats(notesOf(b.id), eventsOf(b), b.learned); per[b.id] = st; xp += st.xp; }
+  const level = Math.floor(Math.sqrt(xp / 40)) + 1, lo = (level - 1) ** 2 * 40, hi = level ** 2 * 40;
+  let stage = STAGES[0][1]; for (const [l, n] of STAGES) if (level >= l) stage = n;
+  const next = (STAGES.find(s => s[0] > level) || [])[1] || '';
+  const notes = Object.values(S.notes).flat(), evs = allEvents(), wk = Date.now() - 7 * 864e5, tOf = x => x.at || x.updatedAt || x.createdAt || 0;
+  return {xp, level, stage, next, per, progress: Math.min(1, (xp - lo) / Math.max(1, hi - lo)), toNext: Math.max(0, hi - xp), notes, evs,
+    neurons: notes.length + evs.length, week: notes.filter(n => tOf(n) >= wk).length + evs.filter(e => tOf(e) >= wk).length, files: notes.filter(isFile).length};
+}
+const appTag = a => { const x = APP[a] || {s: '?'}; return `<span class="tg ${({novahub: 't-nh', vortex: 't-vx', inkbot: 't-ib'})[a] || 't-nb'}">${x.s}</span>`; };
+const ring = (p, c, s) => `<svg viewBox="0 0 54 54" width="${s || 54}" height="${s || 54}"><circle cx="27" cy="27" r="23" fill="none" stroke="#2b2b30" stroke-width="4"/><circle cx="27" cy="27" r="23" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(p * 144.5).toFixed(1)} 144.5" transform="rotate(-90 27 27)"/></svg>`;
+
+/* ── Grafo: datos ── */
+const SRC_C = {novahub: '#c9694b', vortex: '#5464d8', inkbot: '#b04b39'};
+function graphData(only) {
+  const G = window.BrainGraphs, nodes = [], links = [], seen = new Set(), now = Date.now();
+  const add = n => { if (seen.has(n.id)) return false; seen.add(n.id); nodes.push(n); return true; };
+  const brains = only ? [brain(only)] : S.brains;
+  if (!only) add({id: 'core', type: 'core', label: 'Neural Brain', color: '#a99bff'});
+  if (!only && brains.some(isBot)) { add({id: 'f:bots', type: 'folder', label: 'Bots', color: '#8b7cf6', parent: 'core'}); links.push({s: 'core', t: 'f:bots', k: 'folder'}); }
+  if (!only) for (const a of ['novahub', 'vortex', 'inkbot']) { const users = brains.filter(b => !isBot(b) && (b.sources || []).includes(a)); if (!users.length) continue; add({id: 'src:' + a, type: 'src', label: APP[a].n, color: SRC_C[a], ref: {kind: 'src', app: a}}); users.forEach(b => links.push({s: 'src:' + a, t: 'b:' + b.id, k: 'src'})); }
+  const tags = new Map();
+  for (const b of brains) {
+    const bid = only ? 'core' : 'b:' + b.id;
+    add({id: bid, type: 'brain', label: b.name, color: b.color, parent: only ? null : isBot(b) ? 'f:bots' : 'core', ref: {kind: 'brain', id: b.id}});
+    if (!only) links.push({s: isBot(b) ? 'f:bots' : 'core', t: bid, k: isBot(b) ? 'brain' : 'core'});
+    const notes = notesOf(b.id).slice().sort((x, y) => (y.updatedAt || y.createdAt || 0) - (x.updatedAt || x.createdAt || 0)).slice(0, only ? 200 : 120);
+    const evs = eventsOf(b).slice().sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, only ? 120 : isBot(b) ? 18 : 60);
+    for (const h of G.hubs(notes, evs)) {
+      const hid = 'h:' + b.id + ':' + h.key; add({id: hid, type: 'hub', label: h.name, color: b.color, parent: bid, ref: {kind: 'hub', id: b.id, key: h.key}}); links.push({s: bid, t: hid, k: 'brain'});
+      for (const it of h.items) {
+        const ev = !!it.app && !it.kind, id = ev ? 'e:' + it.id : 'n:' + it.id, t = it.at || it.createdAt || it.updatedAt || 0;
+        const isNew = add({id, leaf: true, type: ev ? 'event' : isFile(it) ? 'file' : 'note', label: ev ? (it.title || it.type) : isFile(it) ? (it.file || {}).name : String(it.text || '').split('\n')[0].slice(0, 60), color: b.color, parent: hid, t, master: !!it.master, fresh: now - t < 2 * 864e5, ref: ev ? {kind: 'event', id: it.id} : {kind: 'note', id: it.id, bid: b.id}});
+        links.push({s: hid, t: id, k: isNew ? 'hub' : 'cross'});
+        if (!ev) for (const tg of (it.tags || []).slice(0, 4)) { const k = String(tg).toLowerCase(); (tags.get(k) || tags.set(k, []).get(k)).push(id); }
+      }
+    }
+  }
+  for (const ids of tags.values()) for (let i = 1; i < Math.min(ids.length, 4); i++) links.push({s: ids[i - 1], t: ids[i], k: 'cross'});
+  return {nodes, links};
+}
+function graphSig() { return S.brains.map(b => b.id + ':' + b.color + ':' + notesOf(b.id).length + ':' + eventsOf(b).length).join('|'); }
+function openNode(n) {
+  if (!n || !n.ref) { if (n && n.type === 'folder') go('bots'); else if (n && n.type === 'core') S.gv && S.gv.fit(); return; }
+  const r = n.ref;
+  if (r.kind === 'brain') go('brain', {brain: r.id, tab: 'resumen'});
+  else if (r.kind === 'hub') go('brain', {brain: r.id, tab: r.key === 'nt:archivo' ? 'files' : r.key.startsWith('nt:') ? 'teach' : 'memories', fam: r.key.startsWith('ev:') ? r.key.slice(3) : ''});
+  else if (r.kind === 'note') notePreview(r.id, r.bid);
+  else if (r.kind === 'event') eventPreview(r.id);
+  else if (r.kind === 'src') { go('memories'); S.f.app = r.app; render(); }
+}
+function peek(n, e) {
+  const el = $('#peek'); if (!n || mobile()) { el.classList.remove('on'); return; }
+  const r = n.ref || {}; let ty = '', title = n.label || '', body = '', foot = '';
+  if (n.type === 'core') { const g = globalStats(); ty = 'Núcleo'; body = `Se alimenta de ${S.brains.length} cerebros. Nivel ${g.level} · ${g.stage}.`; foot = `${g.neurons} neuronas`; }
+  else if (r.kind === 'brain') { const b = brain(r.id), st = BrainGraphs.stats(notesOf(b.id), eventsOf(b), b.learned); ty = isBot(b) ? 'Cerebro de bot' : 'Cerebro'; body = b.desc || ''; foot = `NV ${st.level} · ${st.neurons} neuronas · +${st.week} esta semana`; }
+  else if (n.type === 'folder') { ty = 'Carpeta'; body = botBrains().map(b => b.bot.name).join(', '); foot = botBrains().length + ' bots'; }
+  else if (r.kind === 'hub') { ty = 'Grupo · ' + (brain(r.id) || {}).name; foot = 'Clic para abrirlo'; }
+  else if (r.kind === 'src') { ty = 'Fuente'; body = 'Manda recuerdos a sus cerebros cada pocas horas.'; foot = S.status[r.app] ? 'Sincronizó ' + ago(S.status[r.app].at) : ''; }
+  else if (r.kind === 'note') { const x = notesOf(r.bid).find(q => q.id === r.id) || {}; ty = isFile(x) ? 'Archivo' : (KIND_NAME[x.kind || 'nota'] || 'Nota'); body = isFile(x) ? fileSummary(x) : x.text; foot = (brain(r.bid) || {}).name + ' · ' + ago(x.updatedAt || x.createdAt); }
+  else if (r.kind === 'event') { const x = allEvents().find(q => q.id === r.id) || {}; ty = 'Recuerdo · ' + ((APP[x.app] || {}).n || x.app); title = capital(x.act || '') + ' ' + (x.type || ''); body = x.title || ''; foot = x.at ? dayLabel(x.at) + ' · ' + hhmm(x.at) : ''; }
+  el.style.setProperty('--c', n.color); el.innerHTML = `<div class="ty"><i></i>${esc(ty)}</div><b>${esc(title)}</b>${body ? `<p>${esc(String(body).slice(0, 320))}</p>` : ''}${foot ? `<small>${esc(foot)}</small>` : ''}`;
+  const x = Math.min(innerWidth - 300, e.clientX + 16), y = Math.min(innerHeight - el.offsetHeight - 20, e.clientY + 14); el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.add('on');
+}
+
+/* ═══════════ Render ═══════════ */
+let rT = 0;
+function softRender() { clearTimeout(rT); rT = setTimeout(() => render(true), 80); }
+function render(soft) {
+  if (!S.ready) return;
+  document.body.classList.toggle('out', !S.user);
+  if (!S.user) { welcome(); bootDone(); return; }
+  if (!S.brains.length) { $('#main').innerHTML = '<div class="skel">Cargando tus cerebros…</div>'; chrome(); return; }
+  bootDone(); syncView(); if (S.view === 'brain' && !S.brains.some(b => b.id === tab().id)) { closeTab(UI.ti); return; }
+  chrome();
+  const m = $('#main'), keep = m.scrollTop, act = document.activeElement, focus = act && act.id && m.contains(act) ? act.id : null, val = focus && act.value, sel = focus && act.selectionStart;
+  if (soft && S.view === 'graph' && S.gv && S.gv.alive()) { if (S.gsig !== graphSig()) { S.gsig = graphSig(); S.gv.setData(graphData()); } const t = $('#gCount'); if (t) t.textContent = gCount(); return; }
+  if (soft && S.view === 'brain' && S.tab === 'ask' && $('#chatLog')) { paintChat(); return; }
+  if (soft && S.view === 'ask' && $('#chatLog')) { paintChat(); return; }
+  if (soft && S.view === 'brain' && S.tab === 'resumen' && S.lgv && S.lgv.alive() && S.lsig === tab().id + graphSig()) return;
+  m.innerHTML = `<div class="view">${({graph: graphView, brain: brainView, bots: botsView, memories: memoriesView, ask: askView, settings: settingsView})[S.view]()}</div>`;
+  if (soft) { m.firstElementChild.style.animation = 'none'; m.scrollTop = keep; }
+  if (focus && $('#' + focus)) { const el = $('#' + focus); el.focus(); if (val != null && el.value !== val) el.value = val; try { el.setSelectionRange(sel, sel); } catch {} }
+  afterRender();
+}
+function afterRender() {
+  GraphView.sweep(); if (S.gv && !S.gv.alive()) S.gv = null; if (S.lgv && !S.lgv.alive()) S.lgv = null;
+  const gb = $('#gBox'); if (gb && !gb.dataset.on) { gb.dataset.on = 1; S.gsig = graphSig(); S.gv = GraphView.mount(gb, graphData(), {hidden: UI.hide, onOpen: openNode, onHover: peek, onTime: t => { const el = $('#gTime'); if (!el) return; el.hidden = !t; if (t) el.textContent = new Date(t).toLocaleDateString('es-MX', {day: 'numeric', month: 'short', year: 'numeric'}); }}); }
+  const lb = $('#lBox'); if (lb && !lb.dataset.on) { lb.dataset.on = 1; S.lsig = tab().id + graphSig(); S.lgv = GraphView.mount(lb, graphData(tab().id), {onOpen: openNode, onHover: peek}); }
+  if (S.view === 'ask' || (S.view === 'brain' && S.tab === 'ask')) { paintChat(); loadChat(brain().id); }
+}
+function chrome() { ribbon(); explorer(); tabbar(); rpanel(); statusbar(); mobileBars(); document.body.classList.toggle('no-rp', !UI.rp); document.body.classList.toggle('no-exp', !UI.exp); }
+
+/* ── Ribbon ── */
+function ribbon() {
+  const b = (act, i, tip, on, extra) => `<button class="rb ${on ? 'on' : ''}" ${act} data-tip="${tip}" aria-label="${tip}">${ic(i)}</button>`;
+  $('#ribbon').innerHTML = b('data-act="toggleExp"', 'folder', 'Explorador', UI.exp) + b('data-go="graph"', 'net', 'Grafo de conocimiento', S.view === 'graph') + b('data-act="pal"', 'search', 'Buscar y comandos (Ctrl K)') + b('data-go="memories"', 'clock', 'Recuerdos', S.view === 'memories') + b('data-go="ask"', 'chat', 'Preguntar', S.view === 'ask') + b('data-act="pick" data-drop="auto"', 'upload', 'Subir archivos') + b('data-act="teach"', 'learn', 'Enseñar algo')
+    + `<span class="sp"></span>` + b('data-go="settings"', 'gear', 'Ajustes', S.view === 'settings') + `<a class="rb" href="../mi-ia/" target="_blank" rel="noopener" data-tip="Mi IA">${ic('link')}</a>` + (S.user && S.user.photoURL ? `<img class="av" src="${esc(S.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : '');
+}
+
+/* ── Explorador ── */
+function explorer() {
+  const per = globalStats().per, t = tab();
+  const brainItem = (b, nested) => {
+    const open = !!UI.open[b.id], on = S.view === 'brain' && t.id === b.id, n = notesOf(b.id), files = n.filter(isFile).length, ev = eventsOf(b).length;
+    const sub = (k, label, ct) => `<button class="ti sub ${on && t.sub === k ? 'on' : ''}" data-brain="${b.id}" data-sub="${k}">${ic(SUBS.find(s => s[0] === k)[2])}<span class="nm">${label}</span>${ct != null ? `<span class="ct">${ct}</span>` : ''}</button>`;
+    return `<div class="tgroup ${open ? 'open' : ''}"><button class="ti ${on && !open ? 'on' : ''} ${open ? 'open' : ''}" data-tree="${b.id}" data-drop="${b.id}" style="--c:${b.color}">${ic('chev')}<span class="dot"></span><span class="nm">${esc(isBot(b) ? b.bot.name : b.name)}</span><span class="ct">${per[b.id] ? 'NV' + per[b.id].level : ''}</span></button>
+      ${open ? sub('resumen', 'Resumen') + sub('teach', 'Enseñanzas', n.length - files) + sub('files', 'Archivos', files) + sub('memories', 'Recuerdos', ev) + sub('learned', 'Lo que sabe') + sub('ask', 'Chat') : ''}</div>`;
+  };
+  const bots = botBrains(), bo = !!UI.open.bots;
+  $('#explorer').innerHTML = `<div class="exh"><b>${esc(firstName() ? 'Cerebro de ' + firstName() : 'Neural Brain')}</b><button class="ibt" data-act="teach" title="Nueva enseñanza">${ic('edit')}</button><button class="ibt" data-act="newBrain" title="Nuevo cerebro">${ic('plus')}</button><button class="ibt" data-act="pick" data-drop="auto" title="Subir archivos">${ic('upload')}</button><button class="ibt" data-act="collapse" title="Contraer todo">${ic('x')}</button></div>
+    <div class="tree">
+      <button class="ti ${S.view === 'graph' ? 'on' : ''}" data-go="graph" data-drop="auto">${ic('net')}<span class="nm">Grafo de conocimiento</span></button>
+      <button class="ti ${S.view === 'memories' ? 'on' : ''}" data-go="memories">${ic('clock')}<span class="nm">Recuerdos</span><span class="ct">${allEvents().length}</span></button>
+      <button class="ti ${S.view === 'ask' ? 'on' : ''}" data-go="ask">${ic('chat')}<span class="nm">Preguntar</span></button>
+      <div class="tsec">Cerebros</div>
+      ${regular().map(b => brainItem(b)).join('')}
+      ${bots.length ? `<div class="tgroup ${bo ? 'open' : ''}"><button class="ti ${bo ? 'open' : ''} ${S.view === 'bots' ? 'on' : ''}" data-tree="bots">${ic('chev')}${ic('folder')}<span class="nm">Bots</span><span class="ct">${bots.length}</span></button>${bo ? bots.map(b => brainItem(b, true)).join('') : ''}</div>` : ''}
+      <div class="tsec">Sistema</div>
+      <button class="ti ${S.view === 'settings' ? 'on' : ''}" data-go="settings">${ic('gear')}<span class="nm">Ajustes</span></button>
+      <a class="ti" href="../mi-ia/" target="_blank" rel="noopener">${ic('link')}<span class="nm">Mi IA</span></a>
+    </div>
+    <div class="exf"><button class="btn" data-act="pick" data-drop="${S.view === 'brain' ? S.cur : 'auto'}">${ic('upload')}Archivos</button><button class="btn pri" data-act="teach">${ic('plus')}Enseñar</button></div>`;
+}
+
+/* ── Pestañas ── */
+function tabTitle(t) { if (t.k === 'brain') { const b = brain(t.id); return b ? (isBot(b) ? b.bot.name : b.name) : 'Cerebro'; } return (VIEWS[t.k] || [t.k])[0]; }
+function tabbar() {
+  $('#tabbar').innerHTML = UI.tabs.map((t, i) => { const b = t.k === 'brain' && brain(t.id); return `<div class="tab ${i === UI.ti ? 'on' : ''}" data-ti="${i}" role="tab">${b ? `<span class="dot" style="--c:${b.color}"></span>` : ic((VIEWS[t.k] || [0, 'file'])[1])}<span class="nm">${esc(tabTitle(t))}</span><button class="x" data-close="${i}" aria-label="Cerrar pestaña">${ic('x')}</button></div>`; }).join('')
+    + `<button class="ibt" data-act="newTab" title="Nueva pestaña" style="margin-left:4px">${ic('plus')}</button><span class="sp"></span><button class="ibt ${UI.rp ? 'on' : ''}" data-act="toggleRp" title="Panel de detalles">${ic('info')}</button>`;
+}
+
+/* ── Panel derecho ── */
+function rpanel() {
+  const g = globalStats(), sIdx = STAGES.filter(s => g.level >= s[0]).length;
+  const core = `<div class="rps"><h4>Núcleo</h4><div class="lvl"><div class="ring">${ring(g.progress, '#8b7cf6')}<b>${g.level}</b></div><div class="tx"><b>${esc(g.stage)}</b><small>${g.toNext} pts para el nivel ${g.level + 1}${g.next ? ' · luego «' + esc(g.next) + '»' : ''}</small></div></div>
+    <div class="stg">${STAGES.map((s, i) => `<i class="${i < sIdx ? 'on' : ''}" title="${s[1]}"></i>`).join('')}</div>
+    <div class="kv"><span>Neuronas</span><b>${g.neurons.toLocaleString('es-MX')}</b><span>Esta semana</span><b style="color:var(--ok)">+${g.week}</b><span>Enseñanzas</span><b>${g.notes.length - g.files}</b><span>Archivos</span><b>${g.files}</b></div></div>`;
+  const max = Math.max(1, ...S.brains.map(b => (g.per[b.id] || {xp: 0}).xp));
+  const list = `<div class="rps"><h4>Cerebros</h4><div class="bl">${S.brains.slice().sort((a, b) => (g.per[b.id] || {}).xp - (g.per[a.id] || {}).xp).slice(0, 9).map(b => `<button class="blr" data-brain="${b.id}" style="--c:${b.color}"><span class="dot"></span><span class="nm">${esc(isBot(b) ? b.bot.name : b.name)}</span><span class="mb"><i style="width:${((g.per[b.id] || {xp: 0}).xp / max * 100).toFixed(0)}%"></i></span><span class="ct">NV${(g.per[b.id] || {}).level || 1}</span></button>`).join('')}</div></div>`;
+  const act = `<div class="rps"><h4>Actividad<span class="sp"></span><span class="live"><i></i>en vivo</span></h4><div class="act">${activity(S.view === 'brain' ? brain() : null)}</div></div>`;
+  let html;
+  if (S.view === 'brain') {
+    const b = brain(), st = g.per[b.id] || BrainGraphs.stats(notesOf(b.id), eventsOf(b), b.learned), heads = String((b.learned || {}).text || '').split('\n').filter(l => /^#{1,4}\s/.test(l.trim())).map(l => l.replace(/^#+\s*/, '').trim());
+    html = `<div class="rph"><b>${esc(isBot(b) ? b.bot.name : b.name)}</b><button class="ibt" data-act="toggleRp">${ic('x')}</button></div>
+      <div class="rps"><h4>Nivel</h4><div class="lvl"><div class="ring">${ring(st.progress, b.color)}<b>${st.level}</b></div><div class="tx"><b>${st.level < 3 ? 'Recién nacido' : st.level < 6 ? 'En crecimiento' : st.level < 10 ? 'Entrenado' : 'Experto'}</b><small>${st.toNext} pts para el nivel ${st.level + 1}</small></div></div><div class="kv"><span>Neuronas</span><b>${st.neurons}</b><span>Conexiones</span><b>${st.links}</b><span>Esta semana</span><b style="color:var(--ok)">+${st.week}</b><span>Reglas maestras</span><b>${st.masters}</b></div></div>
+      ${heads.length ? `<div class="rps"><h4>Esquema · Lo que sabe</h4><div class="outline">${heads.map(h => `<button data-sub="learned" data-brain="${b.id}">${esc(h)}</button>`).join('')}</div></div>` : ''}${act}`;
+  } else html = `<div class="rph"><b>Detalles</b><button class="ibt" data-act="toggleRp">${ic('x')}</button></div>${core}${list}${act}`;
+  $('#rpanel').innerHTML = html;
+}
+function activity(only) {
+  const now = Date.now(), notes = only ? notesOf(only.id) : Object.values(S.notes).flat(), evs = only ? eventsOf(only) : allEvents();
+  const items = evs.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 20).map(e => ({t: e.at || 0, id: e.id, e})).concat(notes.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 12).map(n => ({t: n.createdAt || n.updatedAt || 0, id: 'n:' + n.id, n}))).sort((a, b) => b.t - a.t).slice(0, 8);
+  if (!items.length) return `<div class="hint">Aún sin actividad.</div>`;
+  return items.map(x => x.e ? `<div class="acr ${S.fresh.has(x.id) ? 'new' : ''}">${appTag(x.e.app)}<div class="bd"><small>${esc(capital(x.e.act || ''))} ${esc(x.e.type || '')}</small><span>${esc(x.e.title || '')}</span></div><time>${agoShort(x.t)}</time></div>`
+    : `<div class="acr ${S.fresh.has(x.id) ? 'new' : ''}"><span class="tg ${isFile(x.n) ? 't-fl' : 't-nb'}">${ic(isFile(x.n) ? 'file' : 'learn')}</span><div class="bd"><small>${isFile(x.n) ? 'Archivo leído' : 'Enseñanza · ' + (KIND_NAME[x.n.kind || 'nota'] || 'Nota')}</small><span>${esc(isFile(x.n) ? (x.n.file || {}).name : x.n.text)}</span></div><time>${agoShort(x.t)}</time></div>`).join('');
+}
+
+/* ── Barra de estado ── */
+function statusbar() {
+  const g = globalStats(), st = a => { const s = S.status[a], on = S.conn[a] !== false; return `<span title="${APP[a].n}"><i class="sd ${on && s && Date.now() - s.at < 3 * 3600e3 ? 'ok' : ''}"></i>${APP[a].n} ${on ? (s ? ago(s.at) : 'sin sincronizar') : 'en pausa'}</span>`; };
+  const busy = S.ing.some(j => ['en fila', 'leyendo', 'pensando'].includes(j.st)) || S.busy;
+  $('#status').innerHTML = `${st('novahub')}${st('vortex')}${busy ? `<span><i class="sd busy"></i>Aprendiendo…</span>` : ''}<span class="sp"></span><span>${g.neurons.toLocaleString('es-MX')} neuronas</span><span>${g.files} archivos</span><span>NV ${g.level} · ${esc(g.stage)}</span><span><i class="sd ok"></i>Sincronizado</span>`;
+}
+
+/* ── Celular ── */
+function mobileBars() {
+  const t = tab();
+  $('#mtop').innerHTML = `<button class="ibt" data-act="drawerExp" aria-label="Explorador">${ic('folder')}</button><b>${esc(tabTitle(t))}</b><button class="ibt" data-act="pal" aria-label="Buscar">${ic('search')}</button><button class="ibt" data-act="drawerRp" aria-label="Detalles">${ic('info')}</button>`;
+  const mb = (v, i, l) => `<button class="${S.view === v ? 'on' : ''}" data-go="${v}">${ic(i)}${l}</button>`;
+  $('#mbar').innerHTML = mb('graph', 'net', 'Grafo') + `<button data-act="drawerExp">${ic('folder')}Cerebros</button><button class="plus" data-act="feedMenu" aria-label="Alimentar">${ic('plus', 2.2)}</button>` + mb('ask', 'chat', 'Preguntar') + mb('memories', 'clock', 'Recuerdos');
+}
+
+/* ── Vistas ── */
+function gCount() { const g = globalStats(); return `${S.brains.length} cerebros · ${g.neurons.toLocaleString('es-MX')} neuronas · NV ${g.level} ${g.stage}`; }
+function graphView() {
+  const types = [['note', 'Enseñanzas'], ['file', 'Archivos'], ['event', 'Recuerdos'], ['hub', 'Grupos'], ['src', 'Fuentes de datos']];
+  return `<div class="gwrap" id="gBox" data-drop="auto"><canvas aria-label="Grafo de conocimiento: arrastra para moverte, rueda para acercar, toca un nodo para abrirlo"></canvas>
+    <div class="gtl"><b>Grafo de conocimiento</b><small id="gCount">${gCount()}</small></div>
+    <div class="gtime" id="gTime" hidden></div>
+    <div class="gctl ${UI.gctl ? '' : 'min'}"><div class="gh"><b>Vista del grafo</b><button class="ibt" data-act="animate" title="Ver cómo creció">${ic('bolt')}</button><button class="ibt" data-act="gctl" title="Opciones">${ic('gear')}</button></div>
+      <div class="gb"><div class="lb">Mostrar</div>${types.map(([k, l]) => `<button class="tg2" data-hide="${k}"><span class="nm">${l}</span><span class="sw ${UI.hide.includes(k) ? '' : 'on'}"></span></button>`).join('')}
+        <div class="row"><button class="btn" data-act="animate">${ic('bolt')}Ver cómo creció</button></div></div></div>
+    <div class="gleg">${regular().map(b => `<button data-focus="b:${b.id}" style="--c:${b.color}"><i></i>${esc(b.name)}</button>`).join('')}${botBrains().length ? `<button data-focus="f:bots" style="--c:#8b7cf6"><i></i>Bots</button>` : ''}</div>
+    <div class="gzoom"><button data-act="zin" aria-label="Acercar">${ic('plus')}</button><button data-act="zout" aria-label="Alejar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button data-act="zfit" aria-label="Ver todo">${ic('target')}</button></div></div>`;
+}
+function botsView() {
+  const per = globalStats().per, bots = botBrains();
+  return `<div class="doc"><div class="crumb"><button data-go="graph">Neural Brain</button>${ic('chev')}<span>Bots</span></div>
+    <div class="dt" style="--c:#8b7cf6"><span class="ico">${ic('folder')}</span><h1>Bots</h1></div><p class="dsub">Cada bot de Nova Bot Lab con su propio cerebro. Aprende de sus experimentos y lo mejora solo cada noche, siempre a prueba y nunca con dinero real.</p>
+    <div class="list">${bots.map(b => { const st = per[b.id], ex = eventsOf(b).filter(e => e.type === 'experimento del bot').length; return `<div class="li" style="--c:${b.color}"><span class="ki" style="color:${b.color}">${ic('bot')}</span><div class="bd" data-brain="${b.id}"><b>${esc(b.bot.name)}</b><p>${ex} noches de prueba · ${eventsOf(b).length} recuerdos · ${b.learned && b.learned.at ? 'aprendió ' + ago(b.learned.at) : 'sin aprender aún'}</p><div class="meta"><span class="pill ${b.bot.auto !== false ? 'ok' : ''}">${b.bot.auto !== false ? 'Mejora automática' : 'En pausa'}</span><span class="pill">NV ${st.level}</span></div></div><div class="rt"><time>${agoShort((eventsOf(b)[0] || {}).at)}</time></div></div>`; }).join('') || `<div class="empty">${ic('bot')}<b>Aún sin bots</b></div>`}</div>
+    <div class="row" style="margin-top:14px"><button class="btn" data-act="newBrain">${ic('plus')}Conectar otro bot</button></div></div>`;
+}
+function brainView() {
+  const b = brain(), st = BrainGraphs.stats(notesOf(b.id), eventsOf(b), b.learned), n = notesOf(b.id), files = n.filter(isFile).length, evc = eventsOf(b).length;
+  const cnt = {teach: n.length - files, files, memories: evc};
+  const srcs = (b.sources || []).map(s => APP[s] ? `<span class="pill">${appTag(s)}${APP[s].n}</span>` : '').join('') || '<span class="pill">Solo lo que le enseñas</span>';
+  return `<div class="doc" style="--c:${b.color}">
+    <div class="crumb"><button data-go="graph">Neural Brain</button>${ic('chev')}${isBot(b) ? `<button data-go="bots">Bots</button>${ic('chev')}` : '<span>Cerebros</span>' + ic('chev')}<span>${esc(isBot(b) ? b.bot.name : b.name)}</span></div>
+    <div class="dt"><span class="ico">${ic(b.icon)}</span><h1>${esc(isBot(b) ? b.bot.name : b.name)}</h1><button class="btn" data-act="pick" data-drop="${b.id}">${ic('upload')}<span>Archivos</span></button><button class="btn pri" data-act="teach">${ic('plus')}<span>Enseñar</span></button></div>
+    ${b.desc ? `<p class="dsub">${esc(b.desc)}</p>` : ''}
+    <div class="props">
+      <div class="pr"><span>${ic('brain')}Tipo</span><div><span class="pill">${isBot(b) ? 'Cerebro de bot · Nova Bot Lab' : 'Cerebro'}</span></div></div>
+      <div class="pr"><span>${ic('link')}Aprende de</span><div>${srcs}<span class="pill">Enseñanzas y archivos</span></div></div>
+      <div class="pr"><span>${ic('chart')}Nivel</span><div><span class="pill acc">NV ${st.level}</span><span class="mbar"><i style="width:${(st.progress * 100).toFixed(0)}%"></i></span><span style="color:var(--tx3);font-size:12px">${st.toNext} pts para el ${st.level + 1}</span></div></div>
+      <div class="pr"><span>${ic('net')}Neuronas</span><div><span class="mono" style="font-size:12.5px">${st.neurons} · +${st.week} esta semana</span></div></div>
+      <div class="pr"><span>${ic('wand')}Aprendió</span><div><span class="pill">${b.learned && b.learned.at ? ago(b.learned.at) : 'nunca'}</span><button class="btn ghost" style="height:24px;font-size:12px" data-act="learn" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Aprendiendo…' : 'Aprender ahora'}</button></div></div>
+      ${b.toVortex ? `<div class="pr"><span>${ic('bolt')}IA de VORTEX</span><div><span class="pill ok">Le pasa su contexto</span></div></div>` : ''}
+    </div>
+    <div class="dtabs">${SUBS.map(([k, t]) => `<button class="${S.tab === k ? 'on' : ''}" data-sub="${k}">${t}${cnt[k] != null ? ` <span class="ct">${cnt[k]}</span>` : ''}</button>`).join('')}</div>
+    <div id="tabBody">${({resumen: resumenTab, teach: teachTab, files: filesTab, memories: () => timeline(eventsOf(b), true), learned: learnedTab, ask: chatBody, config: configTab})[S.tab](b)}</div></div>`;
+}
+function resumenTab(b) {
+  const G = window.BrainGraphs, notes = notesOf(b.id), evs = eventsOf(b), st = G.stats(notes, evs, b.learned), hs = G.hubs(notes, evs), max = Math.max(1, ...hs.map(h => h.items.length));
+  return `<div class="stats4"><div><span>Neuronas</span><b>${st.neurons}</b></div><div><span>Conexiones</span><b>${st.links}</b></div><div><span>Esta semana</span><b style="color:var(--ok)">+${st.week}</b></div><div><span>Reglas maestras</span><b>${st.masters}</b></div></div>
+    <div class="h2">Grafo local <small>· arrastra, acerca y toca un nodo</small></div>
+    <div class="lgraph"><div class="gwrap" id="lBox"><canvas aria-label="Grafo del cerebro ${esc(b.name)}"></canvas></div></div>
+    ${isBot(b) ? botCard(b, evs) : ''}
+    <div class="grid2"><div class="panel pad"><div class="h2" style="margin-top:0">Crecimiento · 30 días</div>${G.growthSVG(G.growth(notes, evs, 30), b.color)}<div class="gleg2"><span><i style="background:${b.color}"></i>Total</span><span><i class="dash"></i>Enseñanzas</span></div></div>
+      <div class="panel pad"><div class="h2" style="margin-top:0">Con qué lo alimentas</div>${hs.length ? `<div class="diet">${hs.slice(0, 8).map(h => `<div class="drow"><span>${esc(h.name)}</span><div class="dbar"><i style="width:${(h.items.length / max * 100).toFixed(1)}%;background:${h.color}"></i></div><b>${h.items.length}</b></div>`).join('')}</div>` : `<div class="empty" style="padding:16px">${ic('learn')}<b>Sin datos aún</b>Enséñale algo o súbele un archivo.</div>`}</div></div>`;
+}
+function botCard(b, evs) {
+  const ex = evs.filter(e => e.type === 'experimento del bot').sort((p, q) => (q.at || 0) - (p.at || 0)), ver = evs.filter(e => e.type === 'versión del bot').length, won = ex.filter(e => /propuesta:/.test(e.title)).length;
+  return `<div class="h2">Experimentos del bot <small>· ${ex.length} noches · ${won} propuestas · ${ver} versiones</small><span class="sp"></span><span class="pill ${b.bot.auto !== false ? 'ok' : ''}">${b.bot.auto !== false ? 'Mejora automática' : 'En pausa'}</span></div>
+    ${ex.length ? `<div class="list">${ex.slice(0, 6).map(e => { const lines = String(e.text || '').split('\n').filter(l => /^- /.test(l)), ok = lines.filter(l => /GANA/.test(l)).length; return `<div class="ev ${S.open.has(e.id) ? 'open' : ''}" data-ev="${esc(e.id)}"><time>${new Date(e.at).toLocaleDateString('es-MX', {day: '2-digit', month: 'short'})}</time><span class="tg" style="background:${/propuesta:/.test(e.title) ? 'var(--ok)' : 'var(--bg4)'}">${ic(/propuesta:/.test(e.title) ? 'check' : 'clock')}</span><div class="bd" data-act="expandEv"><small>${lines.length} ideas probadas · ${ok} ganaron</small><span>${esc(e.title.replace(/^.*? · /, ''))}</span><div class="more">${esc(e.text)}</div></div><span></span></div>`; }).join('')}</div>` : `<div class="hint">El reentrenamiento corre cada noche (00:17 de CDMX). Al día siguiente verás aquí qué probó y qué ganó.</div>`}`;
+}
+function teachTab(b) {
+  const all = notesOf(b.id).filter(n => !isFile(n)), q = S.f.q.toLowerCase();
+  const f = all.filter(n => (S.f.kind === 'all' || (S.f.kind === 'master' ? n.master : (n.kind || 'nota') === S.f.kind)) && (!q || (n.text + ' ' + (n.author || '') + ' ' + (n.tags || []).join(' ')).toLowerCase().includes(q)))
+    .sort((a, c) => (c.master ? 1 : 0) - (a.master ? 1 : 0) || (c.updatedAt || c.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  const cnt = k => k === 'all' ? all.length : k === 'master' ? all.filter(n => n.master).length : all.filter(n => (n.kind || 'nota') === k).length;
+  return `${b.toVortex ? `<div class="callout">${ic('info')}<span><b>Conectado a la IA de VORTEX.</b> Tus reglas maestras, estrategias y lo que aprende de ti se usan en «Analizar gráfico» y en el «Briefing del día».</span></div>` : ''}
+    <div class="tb"><label class="srch">${ic('search')}<input id="noteQ" placeholder="Filtrar enseñanzas…" value="${esc(S.f.q)}" autocomplete="off"></label><button class="btn pri" data-act="teach">${ic('plus')}Nueva</button></div>
+    <div class="fil">${[['all', 'Todo'], ['master', 'Reglas maestras'], ...KIND].map(([k, t]) => cnt(k) || k === 'all' ? `<button class="fc ${S.f.kind === k ? 'on' : ''}" data-kind="${k}">${t}<span class="ct">${cnt(k)}</span></button>` : '').join('')}</div>
+    ${f.length ? `<div class="list">${f.map(noteRow).join('')}</div>` : `<div class="empty">${ic('learn')}<b>${all.length ? 'Nada con ese filtro' : 'Enséñale algo'}</b>${all.length ? '' : 'Una regla, una estrategia, la explicación de un trader o una lección.'}</div>`}`;
+}
+function noteRow(n) {
+  const k = n.kind || 'nota', lines = String(n.text || '').split('\n'), title = lines[0].slice(0, 140), rest = lines.slice(1).join('\n').trim() || (lines[0].length > 140 ? lines[0].slice(140) : '');
+  return `<div class="li ${n.master ? 'master' : ''} ${S.open.has(n.id) ? 'open' : ''}" data-note="${esc(n.id)}"><span class="ki">${ic(n.master ? 'star' : 'learn')}</span>
+    <div class="bd" data-act="expand"><b>${esc(title)}</b>${rest ? `<p>${esc(rest)}</p>` : ''}<div class="meta">${n.master ? '<span class="kd mst">Maestra</span>' : ''}<span class="kd ${k}">${KIND_NAME[k] || k}</span>${n.author ? `<span class="kd">${esc(n.author)}</span>` : ''}${(n.tags || []).slice(0, 5).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div></div>
+    <div class="rt"><time>${agoShort(n.updatedAt || n.createdAt)}</time><div class="acts"><button class="ibt ${n.master ? 'gold' : ''}" data-act="master" title="Regla maestra">${ic('star')}</button><button class="ibt" data-act="editNote" title="Editar">${ic('edit')}</button><button class="ibt" data-act="moveNote" title="Mover">${ic('move')}</button><button class="ibt" data-act="delNote" title="Olvidar">${ic('trash')}</button></div></div></div>`;
+}
+function fthumb(f, kind) { f = f || {}; kind = kind || f.kind; return `<span class="fth">${f.thumb ? `<img src="${esc(f.thumb)}" alt="" loading="lazy">` : ic(kind === 'image' ? 'img' : 'file')}<em>${esc((f.name || '').split('.').pop().slice(0, 4).toUpperCase())}</em></span>`; }
+const fileExt = n => ((n.file || {}).name || '').split('.').pop().slice(0, 4).toUpperCase();
+function filesTab(b) {
+  const all = notesOf(b.id).filter(isFile).sort((a, c) => (c.createdAt || 0) - (a.createdAt || 0)), q = S.f.q.toLowerCase();
+  const f = all.filter(n => !q || (n.text + ' ' + ((n.file || {}).name || '') + ' ' + (n.tags || []).join(' ')).toLowerCase().includes(q));
+  return `<button class="dropz" data-act="pick" data-drop="${b.id}">${ic('upload')}<span><b>Añadir archivos a «${esc(b.name)}»</b><small>PDF, Word, textos, CSV o imágenes. Se leen en tu dispositivo, la IA saca lo importante y quedan en este cerebro. ${mobile() ? 'Toca para elegir.' : 'Arrástralos aquí o haz clic.'}</small></span></button>
+    ${all.length ? `<div class="tb"><label class="srch">${ic('search')}<input id="noteQ" placeholder="Filtrar archivos…" value="${esc(S.f.q)}" autocomplete="off"></label></div>` : ''}
+    ${f.length ? `<div class="list">${f.map(n => { const fl = n.file || {}; return `<div class="li ${S.open.has(n.id) ? 'open' : ''}" data-note="${esc(n.id)}">${fthumb(fl)}<div class="bd" data-act="viewFile"><b>${esc(fl.name || 'Archivo')}</b><p>${esc(fileSummary(n))}</p><div class="meta"><span class="kd archivo">${esc(fileExt(n) || 'Archivo')}</span><span class="mono" style="font-size:11px;color:var(--tx3)">${[fl.pages ? fl.pages + ' págs' : '', fl.size ? Ingest.size(fl.size) : ''].filter(Boolean).join(' · ')}</span>${(n.tags || []).slice(0, 4).map(t => `<span class="tag">#${esc(t)}</span>`).join('')}</div></div>
+      <div class="rt"><time>${agoShort(n.createdAt)}</time><div class="acts"><button class="ibt" data-act="viewFile" title="Ver contenido">${ic('eye')}</button><button class="ibt" data-act="moveNote" title="Mover">${ic('move')}</button><button class="ibt" data-act="delNote" title="Olvidar">${ic('trash')}</button></div></div></div>`; }).join('')}</div>` : all.length ? `<div class="empty"><b>Nada con ese filtro</b></div>` : ''}`;
+}
+function timeline(evs, inBrain) {
+  const app = S.f.app, q = S.f.q.toLowerCase(), fam = S.f.fam;
+  const f = evs.filter(e => (!fam || BrainGraphs.family(e).n === fam) && (app === 'all' || e.app === app) && (!q || (e.title + ' ' + e.text + ' ' + e.type + ' ' + e.act).toLowerCase().includes(q)));
+  const apps = [...new Set(evs.map(e => e.app))];
+  let html = `<div class="tb"><label class="srch">${ic('search')}<input id="evQ" placeholder="Filtrar recuerdos…" value="${esc(S.f.q)}" autocomplete="off"></label></div><div class="fil">`;
+  if (fam) html += `<button class="fc on" data-act="clearFam">${ic('x')}${esc(fam)}</button>`;
+  if (apps.length > 1) html += `<button class="fc ${app === 'all' ? 'on' : ''}" data-app="all">Todo<span class="ct">${evs.length}</span></button>${apps.map(a => `<button class="fc ${app === a ? 'on' : ''}" data-app="${a}">${APP[a] ? APP[a].n : a}<span class="ct">${evs.filter(e => e.app === a).length}</span></button>`).join('')}`;
+  html += '</div>';
+  if (!f.length) return html + `<div class="empty">${ic('clock')}<b>${evs.length ? 'Nada con ese filtro' : 'Todavía no hay recuerdos'}</b>${evs.length ? '' : inBrain && !(brain().sources || []).length ? 'Este cerebro aprende solo de lo que le enseñas y de tus archivos.' : 'Llegan solos de tus apps cada pocas horas.'}</div>`;
+  let day = '', open = false;
+  for (const e of f.slice(0, 400)) {
+    const d = dayLabel(e.at || 0);
+    if (d !== day) { if (open) html += '</div>'; html += `<div class="day">${esc(capital(d))}</div><div class="list">`; day = d; open = true; }
+    html += `<div class="ev ${S.open.has(e.id) ? 'open' : ''}" data-ev="${esc(e.id)}"><time>${hhmm(e.at)}</time>${appTag(e.app)}<div class="bd" data-act="expandEv"><small>${esc(capital(e.act || ''))} ${esc(e.type || '')}</small><span>${esc(e.title || '')}</span>${e.text && e.text !== e.title ? `<div class="more">${esc(e.text)}</div>` : ''}</div><button class="ibt" data-act="forget" title="Que lo olvide">${ic('x')}</button></div>`;
+  }
+  if (open) html += '</div>';
+  if (S.events.length >= S.evLimit) html += `<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="moreEv">Cargar recuerdos más viejos</button></div>`;
+  return html;
+}
+function learnedTab(b) {
+  const l = b.learned || {}, ev = eventsOf(b).length, nn = notesOf(b.id).length;
+  return `<div class="row" style="justify-content:space-between;margin-bottom:14px"><span class="hint" style="margin:0">${ic('clock')}${l.at ? 'Aprendió ' + ago(l.at) + (l.events != null ? ` con ${l.events} recuerdos y ${l.notes} enseñanzas` : '') : 'Sin aprendizaje todavía'}${l.by ? ' · ' + esc(l.by) : ''}</span><button class="btn pri" data-act="learn" ${S.busy || (!ev && !nn) ? 'disabled' : ''}>${ic('wand')}${S.busy ? 'Aprendiendo…' : 'Aprender ahora'}</button></div>
+    ${l.text ? md(l.text) : `<div class="empty">${ic('wand')}<b>Todavía no ha aprendido</b>Cuando tenga enseñanzas, archivos o recuerdos, pulsa «Aprender ahora». También aprende solo cada noche.</div>`}
+    <div class="field" style="margin-top:28px"><label for="instr">Cómo quieres que te ayude este cerebro</label><textarea class="inp" id="instr" rows="4" maxlength="1500" placeholder="${b.toVortex ? 'Ej.: Sé directo. Recuérdame que no opere antes de noticias fuertes. Opero 1h y 4h con máximo 2% de riesgo.' : 'Ej.: Ayúdame a no dejar proyectos a medias y a priorizar lo importante.'}">${esc(b.instructions || '')}</textarea><span class="hint">Se guarda al salir del cuadro. Lo usa al aprender, al responderte${b.toVortex ? ' y en la IA de VORTEX' : ''}.</span></div>`;
+}
+function configTab(b) {
+  const tg = (act, title, desc, on, extra) => `<button class="set" data-act="${act}" ${extra || ''}><span class="bd"><b>${title}</b><small>${desc}</small></span><span class="sw lg ${on ? 'on' : ''}"></span></button>`;
+  return `<div class="field" style="margin-top:0"><label for="bName">Nombre</label><input class="inp" id="bName" maxlength="40" value="${esc(b.name)}"></div>
+    <div class="field"><label for="bDesc">De qué trata (ayuda a acomodar tus archivos aquí)</label><input class="inp" id="bDesc" maxlength="140" value="${esc(b.desc || '')}"></div>
+    <div class="lbl">Icono</div><div class="icons" style="--c:${b.color}">${BRAIN_ICONS.map(k => `<button class="${b.icon === k ? 'on' : ''}" data-icon="${k}" aria-label="${k}">${ic(k)}</button>`).join('')}</div>
+    <div class="lbl">Color</div><div class="colors">${COLORS.map(c => `<button class="${b.color === c ? 'on' : ''}" style="--sw:${c}" data-color="${c}" aria-label="Color ${c}"></button>`).join('')}</div>
+    <div class="sgrp"><h3>${isBot(b) ? 'Bot conectado' : 'De dónde aprende'}</h3>
+    ${isBot(b) ? tg('botAuto', 'Mejorarlo solo cada noche', 'Prueba ideas con velas reales; si una versión gana fuera de muestra sin romper tus reglas maestras, se aplica a prueba en la simulación en vivo y, si rinde peor, regresa sola. Nunca opera con dinero real.', b.bot.auto !== false) + `<button class="set" data-act="botUnlink"><span class="bd"><b>Desconectar el bot</b><small>El cerebro conserva lo que aprendió.</small></span>${ic('x')}</button>`
+      : ['novahub', 'vortex', 'inkbot'].map(s => tg('src', 'Recuerdos de ' + APP[s].n, s === 'inkbot' ? 'Historias y reels, lo que te gusta y lo que no, cambios pedidos y vistas.' : s === 'novahub' ? 'Notas, proyectos, tareas, hábitos, recordatorios y diario.' : 'Seguimiento, alertas, ideas Long/Short, indicadores, bots y operaciones.', (b.sources || []).includes(s), `data-src="${s}"`)).join('')}</div>
+    <div class="sgrp"><h3>Qué hace con lo que aprende</h3>${tg('toVortex', 'Pasárselo a la IA de VORTEX', 'Sus reglas maestras, estrategias y lo aprendido se usan en «Analizar gráfico» y el «Briefing del día». Nexus Pixel no lo toca.', b.toVortex)}${tg('autoLearn', 'Aprender solo cada noche', 'Si hubo cosas nuevas, actualiza «Lo que sabe» a las 3:20 a. m.', b.autoLearn !== false)}</div>
+    <div class="row" style="margin-top:24px"><button class="btn danger" data-act="delBrain">${ic('trash')}Borrar este cerebro</button></div>`;
+}
+function memoriesView() {
+  return `<div class="doc"><div class="crumb"><button data-go="graph">Neural Brain</button>${ic('chev')}<span>Recuerdos</span></div><div class="dt" style="--c:#8b7cf6"><span class="ico">${ic('clock')}</span><h1>Recuerdos</h1></div><p class="dsub">Lo que haces en Nova Hub, VORTEX e InkBot llega aquí solo. Toca uno para ver el detalle; con la × el cerebro lo olvida.</p>${timeline(allEvents().sort((a, b) => (b.at || 0) - (a.at || 0)), false)}</div>`;
+}
+function askView() { return `<div class="chatw">${chatInner(brain(), true)}</div>`; }
+function chatBody(b) { return chatInner(b, false); }
+function chatInner(b, pick) {
+  const sug = b.toVortex || (b.sources || []).includes('vortex') ? ['¿Qué errores repito al operar?', '¿Estoy respetando mis reglas?', '¿En qué temporalidad me va mejor?', 'Resume mi estrategia en 5 reglas'] : (b.sources || []).includes('novahub') ? ['¿En qué he estado trabajando esta semana?', '¿Qué proyectos tengo abandonados?', '¿Qué hábitos estoy cumpliendo?', '¿Qué debería priorizar?'] : ['¿Qué sabes de mí?', 'Resume lo que te he enseñado', '¿Qué dicen mis archivos?', '¿Qué me falta enseñarte?'];
+  return `<div class="chat" id="chatLog" data-b="${b.id}"></div><div class="sugg" id="sugg">${sug.map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <form class="askbar" id="askForm"><textarea id="askIn" rows="1" placeholder="Pregúntale a «${esc(b.name)}»…"></textarea><div class="row"><div class="bsel">${pick ? S.brains.map(x => `<button type="button" class="chip sm ${x.id === b.id ? 'on' : ''}" data-askbrain="${x.id}" style="--c:${x.color}"><span class="dot"></span>${esc(isBot(x) ? x.bot.name : x.name)}</button>`).join('') : `<span class="chip sm on" style="--c:${b.color}"><span class="dot"></span>${esc(b.name)}</span>`}</div><div class="row" style="flex-wrap:nowrap"><button type="button" class="ibt" data-act="mic" data-target="askIn" aria-label="Dictar">${ic('mic')}</button><button class="ibt send" aria-label="Enviar">${ic('send', 2.2)}</button></div></div></form>`;
+}
+async function loadChat(bid) { if (S.chatLoaded[bid]) return; S.chatLoaded[bid] = true; try { const s = await U().collection('brains').doc(bid).collection('chatHistory').orderBy('ts', 'desc').limit(40).get(); S.chats[bid] = s.docs.map(d => d.data()).reverse(); paintChat(); } catch {} }
+function paintChat() {
+  const log = $('#chatLog'); if (!log) return; const b = brain(log.dataset.b), arr = S.chats[b.id] || [];
+  const sg = $('#sugg'); if (sg) sg.hidden = arr.length > 0;
+  log.innerHTML = arr.length ? arr.map(m => m.role === 'user' ? `<div class="msg user">${esc(m.content)}</div>` : `<div class="msg ai"><span class="av">${ic('brain')}</span><div>${m.typing ? '<span class="dots"><i></i><i></i><i></i></span>' : md(m.content)}</div></div>`).join('') + `<div class="row" style="justify-content:center"><button class="btn ghost" data-act="clearChat">${ic('trash')}Borrar conversación</button></div>`
+    : `<div class="chathero"><svg class="lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${P.brain}</svg><h2>Pregúntale a «${esc(b.name)}»</h2><p>Responde con lo que le enseñaste, tus archivos y tus recuerdos.</p></div>`;
+}
+async function ask(q) {
+  q = String(q || '').trim(); if (!q || S.busy) return; const b = brain($('#chatLog') ? $('#chatLog').dataset.b : null);
+  const arr = S.chats[b.id] = S.chats[b.id] || []; const um = {id: uid(), role: 'user', content: q, ts: Date.now()}; arr.push(um);
+  const tm = {role: 'assistant', typing: true, content: ''}; arr.push(tm); S.busy = true; paintChat(); scrollEnd(); statusbar();
+  U().collection('brains').doc(b.id).collection('chatHistory').doc(um.id).set(um).catch(() => {});
+  try {
+    const hist = arr.filter(m => !m.typing).slice(-9, -1).map(m => ({role: m.role, content: m.content}));
+    const r = await L.chat([{role: 'system', content: L.askSystem(b, notesOf(b.id), eventsOf(b), q, firstName()) + (window.VozLimpia ? VozLimpia.HINT : '')}, ...hist, {role: 'user', content: q}], {maxTokens: 1200});
+    Object.assign(tm, {id: uid(), content: r.text, ts: Date.now(), typing: false}); delete tm.typing;
+    U().collection('brains').doc(b.id).collection('chatHistory').doc(tm.id).set({id: tm.id, role: 'assistant', content: tm.content, ts: tm.ts}).catch(() => {});
+  } catch { Object.assign(tm, {content: '**No pude pensar ahora mismo.** La IA gratuita no respondió; inténtalo en un momento.', typing: false}); delete tm.typing; }
+  S.busy = false; paintChat(); scrollEnd(); statusbar();
+}
+const scrollEnd = () => setTimeout(() => { const m = $('#main'); m.scrollTo({top: m.scrollHeight, behavior: 'smooth'}); }, 30);
+function settingsView() {
+  const u = S.user, conn = a => { const st = S.status[a], on = S.conn[a] !== false; return `<button class="set" data-act="conn" data-app="${a}">${appTag(a)}<span class="bd"><b>${APP[a].n}</b><small>${on ? (st ? `Última sincronización ${ago(st.at)} · ${st.items || 0} cosas vigiladas` : 'Conectado · esperando la primera sincronización') : 'En pausa: no se guarda nada nuevo de esta app'}</small></span><span class="sw lg ${on ? 'on' : ''}"></span></button>`; };
+  return `<div class="doc"><div class="crumb"><button data-go="graph">Neural Brain</button>${ic('chev')}<span>Ajustes</span></div><div class="dt" style="--c:#8b7cf6"><span class="ico">${ic('gear')}</span><h1>Ajustes</h1></div>
+    <div class="sgrp"><h3>Cuenta</h3><div class="set">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" width="36" height="36" style="border-radius:50%" referrerpolicy="no-referrer">` : ''}<span class="bd"><b>${esc(u.displayName || 'Tu cuenta')}</b><small>${esc(u.email || '')}</small></span><button class="btn" data-act="logout">${ic('logout')}Salir</button></div></div>
+    <div class="sgrp"><h3>Fuentes de datos</h3>${conn('novahub')}${conn('vortex')}<p class="hint">El conector corre en el servidor cada pocas horas aunque tengas todo cerrado y busca tu cuenta por este mismo correo de Google. No cambia nada en esas apps.</p></div>
+    <div class="sgrp"><h3>Archivos</h3><button class="set" data-act="pick" data-drop="auto"><span class="bd"><b>Subir archivos</b><small>PDF, Word (.docx), textos, CSV, código e imágenes de hasta 40 MB. Se leen en tu dispositivo; se guardan el texto, un resumen y una miniatura en el cerebro que toca (el archivo original no se sube).</small></span>${ic('upload')}</button></div>
+    <div class="sgrp"><h3>Atajos</h3><div class="set"><span class="bd"><b>Buscar y comandos</b><small>Abre cualquier cerebro, enseñanza, archivo o recuerdo, o ejecuta una acción.</small></span><span class="pill mono">Ctrl K</span></div><div class="set"><span class="bd"><b>Enseñar algo</b><small>Nueva enseñanza en el cerebro abierto.</small></span><span class="pill mono">Ctrl N</span></div></div>
+    <div class="sgrp"><h3>Tu IA personal y tu guía</h3><a class="set" href="../mi-ia/" target="_blank" rel="noopener" style="color:inherit"><span class="bd"><b>Mi IA</b><small>Su propia app: platica con tu IA personal, que usa todos tus cerebros, tus apps, tu agenda y tus bots.</small></span>${ic('link')}</a>
+      <div class="set"><span class="bd"><b>Neura</b><small>Tu guía: te explica cada cosa y hace un recorrido guiado.</small></span><button class="btn" data-act="neuraOpen">Hablar</button></div>
+      <button class="set" data-act="neuraOn"><span class="bd"><b>Mostrar a Neura</b><small>Se asoma en la orilla de la pantalla.</small></span><span class="sw lg ${!window.Neura || Neura.cfg().on ? 'on' : ''}"></span></button>
+      <button class="set" data-act="neuraTips"><span class="bd"><b>Consejos de vez en cuando</b><small>Se asoma con un tip según dónde estés.</small></span><span class="sw lg ${!window.Neura || Neura.cfg().tips ? 'on' : ''}"></span></button></div>
+    <div class="sgrp"><h3>Icono de la app</h3><div class="appicons">${APP_ICONS.map((nm, i) => `<button class="aic ${curIcon() === i + 1 ? 'on' : ''}" data-appicon="${i + 1}" aria-label="Icono ${nm}"><img src="${iconSrc(i + 1, 192)}" alt="" loading="lazy"><span>${nm}</span></button>`).join('')}</div><p class="hint">Si ya la instalaste en tu celular, desinstálala y vuelve a instalarla para ver el icono nuevo.</p></div>
+    <div class="sgrp"><h3>Tus datos</h3><button class="set" data-act="export"><span class="bd"><b>Descargar todo mi cerebro</b><small>Un archivo con tus cerebros, enseñanzas, resúmenes de archivos, lo aprendido y tus recuerdos recientes.</small></span>${ic('down')}</button><a class="set" href="legacy.html" style="color:inherit"><span class="bd"><b>Versión anterior</b><small>La interfaz vieja, por si necesitas algo de ahí.</small></span>${ic('back')}</a></div>
+    <p class="hint mono" style="text-align:center;margin-top:30px">Neural Brain 5.0</p></div>`;
+}
+
+/* ── Bienvenida ── */
+function welcome() {
+  const w = $('#welcome'); if (w.dataset.on) return; w.dataset.on = 1;
+  const demo = {nodes: [{id: 'core', type: 'core', label: 'Neural Brain', color: '#a99bff'}], links: []}, cols = ['#6d8dff', '#ff9a5a', '#f2c46d', '#2bd4a4', '#9a7bff'], names = ['Trading', 'Vida y proyectos', 'Tatuaje', 'IA y tecnología', 'Bots'];
+  names.forEach((nm, i) => { demo.nodes.push({id: 'b' + i, type: 'brain', label: nm, color: cols[i], parent: 'core'}); demo.links.push({s: 'core', t: 'b' + i, k: 'core'}); for (let h = 0; h < 3; h++) { demo.nodes.push({id: `h${i}${h}`, type: 'hub', color: cols[i], parent: 'b' + i}); demo.links.push({s: 'b' + i, t: `h${i}${h}`}); for (let k = 0; k < 6 + (i * 3 + h) % 7; k++) { demo.nodes.push({id: `l${i}${h}${k}`, type: 'note', leaf: true, color: cols[i], parent: `h${i}${h}`}); demo.links.push({s: `h${i}${h}`, t: `l${i}${h}${k}`}); } } });
+  w.innerHTML = `<div class="gwrap" id="wBox"><canvas></canvas></div><div class="wcard"><svg class="lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${P.net}</svg><h1>Neural Brain</h1><p>Tu segundo cerebro. Un grafo de conocimiento que aprende de lo que le enseñas, de tus archivos y de lo que haces en Nova Hub, VORTEX e InkBot.</p>
+    <button class="gbtn" data-act="login"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Entrar con Google</button><small>Usa la misma cuenta de Nova Hub y VORTEX: así se conectan solas.</small></div>`;
+  GraphView.mount($('#wBox'), demo, {});
+}
+
+/* ── Previsualizaciones ── */
+function notePreview(nid, bid) {
+  const n = notesOf(bid).find(x => x.id === nid); if (!n) return; if (isFile(n)) return viewFile(nid, bid);
+  const b = brain(bid);
+  openSheet(`<div class="crumb" style="margin-bottom:8px"><span style="color:${b.color}">●</span>${esc(b.name)}${ic('chev')}${KIND_NAME[n.kind || 'nota'] || 'Nota'}</div><h2>${esc(String(n.text || '').split('\n')[0].slice(0, 120))}</h2>
+    <div class="sub">${n.master ? 'Regla maestra · ' : ''}${ago(n.updatedAt || n.createdAt)}${(n.tags || []).length ? ' · ' + n.tags.map(t => '#' + esc(t)).join(' ') : ''}</div><div class="md" style="white-space:pre-wrap">${esc(n.text)}</div>
+    <div class="row" style="margin-top:18px"><button class="btn" data-act="closeSheet">Cerrar</button><span style="flex:1"></span><button class="btn" data-brain="${bid}">${ic('brain')}Abrir cerebro</button><button class="btn pri" data-act="editFromPreview" data-nid="${esc(nid)}" data-bid="${esc(bid)}">${ic('edit')}Editar</button></div>`);
+}
+function eventPreview(id) {
+  const e = allEvents().find(x => x.id === id); if (!e) return;
+  openSheet(`<div class="crumb" style="margin-bottom:8px">${appTag(e.app)} ${esc((APP[e.app] || {}).n || e.app)}${ic('chev')}${esc(capital(e.act || ''))} ${esc(e.type || '')}</div><h2>${esc(e.title || '')}</h2><div class="sub">${esc(dayLabel(e.at))} · ${hhmm(e.at)}</div>${e.text && e.text !== e.title ? `<div class="md" style="white-space:pre-wrap">${esc(e.text)}</div>` : ''}<div class="row" style="margin-top:18px"><button class="btn" data-act="closeSheet">Cerrar</button></div>`);
+}
+
+/* ── Paleta de comandos ── */
+let PAL = {q: '', i: 0, items: []};
+const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function palItems(q) {
+  const cmds = [['Enseñar algo', 'learn', () => teachSheet(), 'Ctrl N'], ['Subir archivos', 'upload', () => pickFiles(S.view === 'brain' ? S.cur : 'auto')], ['Nuevo cerebro', 'plus', () => newBrainSheet()], ['Abrir grafo de conocimiento', 'net', () => go('graph')], ['Ver cómo creció el cerebro', 'bolt', () => { go('graph'); setTimeout(() => S.gv && S.gv.animate(), 300); }], ['Preguntar', 'chat', () => go('ask')], ['Recuerdos', 'clock', () => go('memories')], ['Ajustes', 'gear', () => go('settings')], ['Aprender ahora (cerebro abierto)', 'wand', () => learnNow()]].map(([t, i, f, hk]) => ({g: 'Comandos', t, i, f, hk}));
+  const brs = S.brains.map(b => ({g: 'Cerebros', t: isBot(b) ? b.bot.name : b.name, sub: isBot(b) ? 'Bot' : '', c: b.color, f: () => go('brain', {brain: b.id})}));
+  let all = cmds.concat(brs);
+  if (q) {
+    for (const b of S.brains) for (const n of notesOf(b.id)) all.push({g: isFile(n) ? 'Archivos' : 'Enseñanzas', t: isFile(n) ? (n.file || {}).name : String(n.text || '').split('\n')[0].slice(0, 90), sub: b.name, i: isFile(n) ? 'file' : 'learn', s: n.text, f: () => notePreview(n.id, b.id)});
+    for (const e of allEvents().slice(0, 600)) all.push({g: 'Recuerdos', t: e.title || e.type, sub: (APP[e.app] || {}).n, i: 'clock', s: e.text, f: () => eventPreview(e.id)});
+    const w = nrm(q).split(/\s+/).filter(Boolean);
+    all = all.map(x => { const h = nrm(x.t), hs = nrm(x.s || ''); let sc = 0; for (const k of w) { const p = h.indexOf(k); if (p >= 0) sc += 10 - Math.min(8, p / 4); else if (hs.includes(k)) sc += 2; else return null; } return Object.assign(x, {sc: sc + (x.g === 'Comandos' || x.g === 'Cerebros' ? 3 : 0)}); }).filter(Boolean).sort((a, b) => b.sc - a.sc);
+  }
+  return all.slice(0, 40);
+}
+function openPal() { const p = $('#pal'); p.hidden = false; p.innerHTML = `<div class="pin">${ic('search')}<input id="palIn" placeholder="Busca un cerebro, enseñanza, archivo, recuerdo o comando…" autocomplete="off"><kbd>Esc</kbd></div><div class="pl" id="palL"></div><div class="pf"><span><kbd>↑↓</kbd>moverse</span><span><kbd>↵</kbd>abrir</span><span><kbd>Esc</kbd>cerrar</span></div>`; $('#back').classList.add('on'); PAL = {q: '', i: 0, items: []}; paintPal(); setTimeout(() => $('#palIn').focus(), 20); }
+function closePal() { $('#pal').hidden = true; if (!sheetOpen()) $('#back').classList.remove('on'); }
+function paintPal() {
+  PAL.items = palItems(PAL.q); let g = '';
+  $('#palL').innerHTML = PAL.items.map((x, i) => { const h = x.g !== g ? `<div class="pg">${x.g}</div>` : ''; g = x.g; return h + `<button class="po ${i === PAL.i ? 'on' : ''}" data-pi="${i}">${x.c ? `<span class="dot" style="--c:${x.c}"></span>` : ic(x.i || 'file')}<span class="nm">${esc(x.t)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.hk ? `<span class="hk">${x.hk}</span>` : ''}</button>`; }).join('') || `<div class="empty">Sin resultados</div>`;
+  const on = $('#palL .po.on'); if (on) on.scrollIntoView({block: 'nearest'});
+}
+function runPal(i) { const x = PAL.items[i]; if (!x) return; closePal(); x.f(); }
 /* ═══════════ Eventos ═══════════ */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-hub],[data-appicon],[data-go],[data-brain],[data-tab],[data-act],[data-kind],[data-app],[data-q],[data-askbrain],[data-tb],[data-tk],[data-icon],[data-color],[data-nbs]');
-  if (!t) { if (e.target.id === 'back') closeSheet(); return; }
+  if (e.target.id === 'back') { if (!$('#pal').hidden) closePal(); else closeSheet(); return; }
+  if ((document.body.classList.contains('d-exp') || document.body.classList.contains('d-rp')) && e.target.id === 'center') { document.body.classList.remove('d-exp', 'd-rp'); return; }
+  const t = e.target.closest('[data-close],[data-ti],[data-pi],[data-tree],[data-hide],[data-focus],[data-sub],[data-appicon],[data-go],[data-brain],[data-act],[data-kind],[data-app],[data-q],[data-askbrain],[data-tb],[data-tk],[data-icon],[data-color],[data-nbs]');
+  if (!t) return;
   if (t.tagName === 'A') return;
   const d = t.dataset;
+  if (d.close != null) { e.stopPropagation(); closeTab(+d.close); return; }
+  if (d.ti != null) { UI.ti = +d.ti; saveUI(); syncView(); render(); return; }
+  if (d.pi != null) { runPal(+d.pi); return; }
+  if (d.tree) { const k = d.tree; UI.open[k] = !UI.open[k]; saveUI(); if (k === 'bots') { if (UI.open[k]) go('bots'); else explorer(); } else if (UI.open[k] || !(S.view === 'brain' && S.cur === k)) go('brain', {brain: k}); else explorer(); return; }
+  if (d.hide) { UI.hide = UI.hide.includes(d.hide) ? UI.hide.filter(x => x !== d.hide) : UI.hide.concat(d.hide); saveUI(); t.querySelector('.sw').classList.toggle('on'); if (S.gv) S.gv.setHidden(UI.hide); return; }
+  if (d.focus) { if (S.gv) S.gv.focus(d.focus); return; }
+  if (d.brain && d.sub) { if (sheetOpen()) closeSheet(); return go('brain', {brain: d.brain, tab: d.sub}); }
+  if (d.sub) { setSub(d.sub); return; }
   if (d.go) { if (sheetOpen()) closeSheet(); return go(d.go); }
-  if (d.brain) return go('brain', {brain: d.brain, tab: S.view === 'brain' && S.cur !== d.brain ? S.tab : 'graph'});
-  if (d.tab) { S.tab = d.tab; S.f.q = ''; S.f.kind = 'all'; S.f.app = 'all'; S.f.fam = ''; render(); return; }
-  if (d.hub) { hubGo(d.hub); return; }
+  if (d.brain) { if (sheetOpen()) closeSheet(); return go('brain', {brain: d.brain}); }
   if (d.appicon) { applyIcon(+d.appicon, true); toast('Icono «' + APP_ICONS[+d.appicon - 1] + '» listo'); render(true); return; }
   if (d.kind) { S.f.kind = d.kind; render(true); return; }
   if (d.app && !d.act) { S.f.app = d.app; render(true); return; }
@@ -779,8 +793,19 @@ document.addEventListener('click', async e => {
     case 'logout': if (confirm('¿Cerrar sesión en Neural Brain?')) { await firebase.auth().signOut(); } break;
     case 'teach': if (!S.user || !S.brains.length) return; teachSheet(); break;
     case 'feedMenu': if (!S.user || !S.brains.length) return; feedMenu(); break;
-    case 'core': if (!S.user) return; coreSheet(); break;
     case 'pick': pickFiles(d.drop || (S.view === 'brain' ? S.cur : 'auto')); break;
+    case 'pal': document.body.classList.remove('d-exp', 'd-rp'); openPal(); break;
+    case 'toggleExp': UI.exp = !UI.exp; saveUI(); chrome(); break;
+    case 'toggleRp': if (mobile()) document.body.classList.remove('d-rp'); else { UI.rp = !UI.rp; saveUI(); chrome(); } break;
+    case 'drawerExp': document.body.classList.toggle('d-exp'); document.body.classList.remove('d-rp'); break;
+    case 'drawerRp': document.body.classList.toggle('d-rp'); document.body.classList.remove('d-exp'); break;
+    case 'collapse': UI.open = {}; saveUI(); explorer(); break;
+    case 'newTab': go('graph'); break;
+    case 'gctl': UI.gctl = !UI.gctl; saveUI(); t.closest('.gctl').classList.toggle('min', !UI.gctl); break;
+    case 'animate': if (S.gv) S.gv.animate(7000); break;
+    case 'zin': if (S.gv) S.gv.zoom(1.25); break;
+    case 'zout': if (S.gv) S.gv.zoom(.8); break;
+    case 'zfit': if (S.gv) S.gv.fit(); break;
     case 'closeSheet': closeSheet(); break;
     case 'saveNote': saveNote(); break;
     case 'distill': distill(); break;
@@ -789,13 +814,14 @@ document.addEventListener('click', async e => {
     case 'expand': note.classList.toggle('open'); S.open.has(nid) ? S.open.delete(nid) : S.open.add(nid); break;
     case 'master': { const n = notesOf(b.id).find(x => x.id === nid); if (n) U().collection('brains').doc(b.id).collection('notes').doc(nid).set({master: !n.master, updatedAt: Date.now()}, {merge: true}); break; }
     case 'editNote': { const n = notesOf(b.id).find(x => x.id === nid); if (n) teachSheet(n); break; }
+    case 'editFromPreview': { S.cur = d.bid; const n = notesOf(d.bid).find(x => x.id === d.nid); if (n) teachSheet(n); break; }
     case 'moveNote': moveSheet(nid, b.id); break;
     case 'moveTo': moveNote(d.nid, d.from, d.to); break;
     case 'viewFile': viewFile(nid, b.id); break;
     case 'dlFile': { const f = S.lastFile || {}; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([f.content || ''], {type: 'text/plain;charset=utf-8'})); a.download = (f.name || 'archivo').replace(/\.[^.]+$/, '') + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
     case 'delNote': { const n = notesOf(b.id).find(x => x.id === nid); if (confirm(isFile(n) ? '¿Que este cerebro olvide este archivo?' : '¿Que este cerebro olvide esta enseñanza?')) { U().collection('brains').doc(b.id).collection('notes').doc(nid).delete(); if (isFile(n)) U().collection('brains').doc(b.id).collection('files').doc(nid).delete().catch(() => {}); } break; }
     case 'expandEv': { const ev = t.closest('[data-ev]'), id = ev.dataset.ev; ev.classList.toggle('open'); S.open.has(id) ? S.open.delete(id) : S.open.add(id); break; }
-    case 'forget': { const id = t.closest('[data-ev]').dataset.ev; if (!confirm('¿Que tu cerebro olvide este recuerdo?')) break; const ibb = Object.keys(S.ib || {}).find(k => S.ib[k].some(e => e.id === id)); (ibb ? U().collection('brains').doc(ibb).collection('inkbot') : U().collection('events')).doc(id).delete(); break; }
+    case 'forget': { const id = t.closest('[data-ev]').dataset.ev; if (!confirm('¿Que tu cerebro olvide este recuerdo?')) break; const ibb = Object.keys(S.ib || {}).find(k => S.ib[k].some(x => x.id === id)); (ibb ? U().collection('brains').doc(ibb).collection('inkbot') : U().collection('events')).doc(id).delete(); break; }
     case 'moreEv': S.evLimit += 600; listenEvents(); toast('Cargando más recuerdos…'); break;
     case 'learn': learnNow(); break;
     case 'src': { const s = d.src, cur = new Set(b.sources || []); cur.has(s) ? cur.delete(s) : cur.add(s); saveBrain(b.id, {sources: [...cur]}); break; }
@@ -803,10 +829,10 @@ document.addEventListener('click', async e => {
     case 'botAuto': saveBrain(b.id, {bot: Object.assign({}, b.bot, {auto: b.bot.auto === false})}); toast(b.bot.auto === false ? 'Lo mejorará cada noche' : 'Mejora automática en pausa'); break;
     case 'botUnlink': if (confirm('¿Desconectar el bot de este cerebro? Lo aprendido se conserva.')) saveBrain(b.id, {kind: 'normal', bot: null}); break;
     case 'autoLearn': saveBrain(b.id, {autoLearn: b.autoLearn === false}); break;
-    case 'delBrain': if (confirm(`¿Borrar el cerebro «${b.name}» y todo lo que le enseñaste (incluidos sus archivos)? Tus recuerdos de las apps no se borran.`)) { const ns = await U().collection('brains').doc(b.id).collection('notes').get(), fs = await U().collection('brains').doc(b.id).collection('files').get().catch(() => ({docs: []})); const batch = db.batch(); ns.docs.concat(fs.docs).slice(0, 480).forEach(x => batch.delete(x.ref)); batch.delete(U().collection('brains').doc(b.id)); await batch.commit(); go(isBot(b) ? 'bots' : 'home'); toast('Cerebro borrado'); } break;
+    case 'delBrain': if (confirm(`¿Borrar el cerebro «${b.name}» y todo lo que le enseñaste (incluidos sus archivos)? Tus recuerdos de las apps no se borran.`)) { const ns = await U().collection('brains').doc(b.id).collection('notes').get(), fs = await U().collection('brains').doc(b.id).collection('files').get().catch(() => ({docs: []})); const batch = db.batch(); ns.docs.concat(fs.docs).slice(0, 480).forEach(x => batch.delete(x.ref)); batch.delete(U().collection('brains').doc(b.id)); await batch.commit(); closeTab(UI.ti); toast('Cerebro borrado'); } break;
     case 'newBrain': newBrainSheet(); break;
     case 'createBrain': createBrain(); break;
-    case 'botBrain': { const id = 'bot-' + d.bot; await saveBrain(id, {name: 'Bot · ' + d.botname, kind: 'bot', bot: {id: d.bot, name: d.botname, auto: true}, icon: 'bot', color: '#9a7bff', desc: `Cerebro del bot «${d.botname}»: aprende de cada experimento y lo mejora solo cada noche.`, sources: ['vortex'], toVortex: false, autoLearn: true, order: S.brains.length, createdAt: Date.now()}); closeSheet(); go('brain', {brain: id, tab: 'graph'}); toast('Cerebro del bot creado y guardado en la carpeta «Bots»'); break; }
+    case 'botBrain': { const id = 'bot-' + d.bot; await saveBrain(id, {name: 'Bot · ' + d.botname, kind: 'bot', bot: {id: d.bot, name: d.botname, auto: true}, icon: 'bot', color: '#9a7bff', desc: `Cerebro del bot «${d.botname}»: aprende de cada experimento y lo mejora solo cada noche.`, sources: ['vortex'], toVortex: false, autoLearn: true, order: S.brains.length, createdAt: Date.now()}); closeSheet(); go('brain', {brain: id}); toast('Cerebro del bot creado en la carpeta «Bots»'); break; }
     case 'conn': { const a = d.app; U().collection('settings').doc('connections').set({[a]: S.conn[a] === false}, {merge: true}); break; }
     case 'clearChat': { if (!confirm('¿Borrar esta conversación?')) break; const bid = $('#chatLog').dataset.b, s = await U().collection('brains').doc(bid).collection('chatHistory').get(); const batch = db.batch(); s.docs.forEach(x => batch.delete(x.ref)); await batch.commit(); S.chats[bid] = []; paintChat(); break; }
     case 'export': exportAll(); break;
@@ -814,7 +840,6 @@ document.addEventListener('click', async e => {
     case 'neuraOn': if (window.Neura) { Neura.set({on: !Neura.cfg().on}); render(true); } break;
     case 'neuraTips': if (window.Neura) { Neura.set({tips: !Neura.cfg().tips}); render(true); } break;
     case 'clearFam': S.f.fam = ''; render(true); break;
-    case 'sideBots': S.sideBots = !S.sideBots; if (S.sideBots && S.view !== 'bots') go('bots'); else side(); break;
     case 'ingPick': { const j = S.ing.find(x => x.id === d.job); if (j && j.ex) saveJob(j, d.bid); break; }
     case 'ingMove': { const j = S.ing.find(x => x.id === d.job); if (j && j.nid) moveSheet(j.nid, j.bid); break; }
     case 'ingClose': S.ing = S.ing.filter(j => ['en fila', 'leyendo', 'pensando'].includes(j.st)); paintIngest(); break;
@@ -823,8 +848,9 @@ document.addEventListener('click', async e => {
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'noteQ' || id === 'evQ') { S.f.q = e.target.value; clearTimeout(S.qT); S.qT = setTimeout(() => render(true), 160); }
+  if (id === 'palIn') { PAL.q = e.target.value; PAL.i = 0; paintPal(); }
   if (id === 'tText') { const btn = $('#distillBtn'); if (btn) btn.hidden = e.target.value.length < 400; }
-  if (id === 'askIn') { e.target.style.height = 'auto'; e.target.style.height = Math.min(140, e.target.scrollHeight) + 'px'; }
+  if (id === 'askIn') { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'fileIn') { feedFiles(e.target.files, pickTarget); return; }
@@ -835,58 +861,52 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('submit', e => { if (e.target.id === 'askForm') { e.preventDefault(); const i = $('#askIn'); const q = i.value; i.value = ''; i.style.height = 'auto'; stopMic(); ask(q); } });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && sheetOpen()) closeSheet();
-  if (e.target.id === 'askIn' && e.key === 'Enter' && !e.shiftKey && innerWidth > 720) { e.preventDefault(); $('#askForm').requestSubmit(); }
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'k' && S.user) { e.preventDefault(); $('#pal').hidden ? openPal() : closePal(); return; }
+  if (mod && e.key.toLowerCase() === 'n' && S.user && S.brains.length) { e.preventDefault(); teachSheet(); return; }
+  if (!$('#pal').hidden) {
+    if (e.key === 'Escape') closePal();
+    else if (e.key === 'ArrowDown') { e.preventDefault(); PAL.i = Math.min(PAL.items.length - 1, PAL.i + 1); paintPal(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); PAL.i = Math.max(0, PAL.i - 1); paintPal(); }
+    else if (e.key === 'Enter') { e.preventDefault(); runPal(PAL.i); }
+    return;
+  }
+  if (e.key === 'Escape') { if (sheetOpen()) closeSheet(); document.body.classList.remove('d-exp', 'd-rp'); }
+  if (e.target.id === 'askIn' && e.key === 'Enter' && !e.shiftKey && !mobile()) { e.preventDefault(); $('#askForm').requestSubmit(); }
 });
-addEventListener('resize', () => { clearTimeout(S.rz); S.rz = setTimeout(() => { side(); const seg = $('.seg'); if (seg) movePill(seg); }, 120); });
+let rzW = innerWidth; addEventListener('resize', () => { clearTimeout(S.rz); S.rz = setTimeout(() => { if ((rzW <= 900) !== (innerWidth <= 900)) render(); rzW = innerWidth; }, 150); });
 
-/* ── Arrastrar y soltar archivos (en cualquier parte; sobre un cerebro va directo a él) ── */
+/* ── Arrastrar y soltar archivos (sobre un cerebro del árbol o del grafo va directo a él) ── */
 (function dnd() {
-  let depth = 0, over = null;
+  let depth = 0, over = null, gTarget = null;
   const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
-  const setOver = el => { if (over === el) return; if (over) over.classList.remove('drop-on'); over = el; if (el) el.classList.add('drop-on'); const id = el ? el.dataset.drop : null; if (S.viz) S.viz.drop(id || (S.view === 'home' ? 'auto' : null)); const w = $('#dzWhere'); if (w) { const b = id && id !== 'auto' && brain(id); w.textContent = b && b.id === id ? `→ «${b.name}»` : S.view === 'brain' && !id ? `→ «${brain().name}»` : 'o en el núcleo y yo lo acomodo'; } };
-  const end = () => { depth = 0; document.body.classList.remove('dragging'); setOver(null); if (S.viz) S.viz.drop(null); };
+  const label = id => { const w = $('#dzWhere'); if (!w) return; const b = id && id !== 'auto' && S.brains.find(x => x.id === id); w.textContent = b ? `a «${b.name}»` : S.view === 'brain' && !id ? `a «${brain().name}»` : '· se acomoda solo en el cerebro que toca'; };
+  const setOver = (el, gid) => { if (over !== el) { if (over) over.classList.remove('drop-on'); over = el; if (el && !gid) el.classList.add('drop-on'); } gTarget = gid || null; if (S.gv) S.gv.drop(gid ? 'b:' + gid : null); label(gid || (el ? el.dataset.drop : null)); };
+  const end = () => { depth = 0; document.body.classList.remove('dragging'); setOver(null); };
   addEventListener('dragenter', e => { if (!hasFiles(e) || !S.user) return; e.preventDefault(); depth++; document.body.classList.add('dragging'); });
   addEventListener('dragleave', e => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) end(); });
-  addEventListener('dragover', e => { if (!hasFiles(e) || !S.user) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(e.target.closest && e.target.closest('[data-drop]')); });
-  addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); const el = e.target.closest && e.target.closest('[data-drop]'); const tgt = el ? el.dataset.drop : (S.view === 'brain' ? S.cur : 'auto'); end(); if (S.user) feedFiles(e.dataTransfer.files, tgt); });
+  addEventListener('dragover', e => {
+    if (!hasFiles(e) || !S.user) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    const el = e.target.closest && e.target.closest('[data-drop]');
+    if (el && el.id === 'gBox' && S.gv) { const n = S.gv.nodeAt(e.clientX, e.clientY), r = n && n.ref; const id = r && (r.kind === 'brain' || r.kind === 'hub') ? r.id : r && r.kind === 'note' ? r.bid : null; setOver(el, id); return; }
+    setOver(el);
+  });
+  addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); const el = e.target.closest && e.target.closest('[data-drop]'); const tgt = gTarget || (el ? el.dataset.drop : (S.view === 'brain' ? S.cur : 'auto')); end(); if (S.user) feedFiles(e.dataTransfer.files, tgt); });
   addEventListener('paste', e => { const fs = e.clipboardData && e.clipboardData.files; if (!fs || !fs.length || !S.user) return; if (/^(INPUT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName) && ![...fs].some(f => f.type.startsWith('image/'))) return; e.preventDefault(); feedFiles(fs, S.view === 'brain' ? S.cur : 'auto'); });
 })();
 
 async function exportAll() {
-  const out = {exportado: new Date().toISOString(), cuenta: S.user.email, cerebros: S.brains.map(b => Object.assign({}, b, {_ev: undefined, enseñanzas: notesOf(b.id)})), recuerdos: S.events};
+  const out = {exportado: new Date().toISOString(), cuenta: S.user.email, cerebros: S.brains.map(b => Object.assign({}, b, {enseñanzas: notesOf(b.id)})), recuerdos: S.events};
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], {type: 'application/json'})); a.download = 'neural-brain-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
-/* ═══════════ Arranque (intro) ═══════════ */
-const BOOT = {t0: performance.now(), done: false, i: 0};
-(function bootText() { const L = ['INICIALIZANDO NÚCLEO', 'CONECTANDO CEREBROS', 'SINCRONIZANDO RECUERDOS', 'CARGANDO RED NEURONAL']; BOOT.iv = setInterval(() => { const el = $('#bootTxt'); if (el) el.textContent = L[++BOOT.i % L.length]; }, 420); })();
-function bootDone(now) {
-  if (BOOT.done) return; BOOT.done = true;
-  let seen = false; try { seen = !!sessionStorage.getItem('nb4_boot'); sessionStorage.setItem('nb4_boot', '1'); } catch {}
-  const wait = now ? 0 : Math.max(0, (seen ? 200 : 1500) - (performance.now() - BOOT.t0));
-  setTimeout(() => { clearInterval(BOOT.iv); const t = $('#bootTxt'); if (t) t.textContent = 'EN LÍNEA'; setTimeout(() => $('#boot').classList.add('off'), seen ? 0 : 260); }, wait);
-}
-setTimeout(() => bootDone(true), 7000);
-$('#boot').addEventListener('click', () => bootDone(true));
-setInterval(() => { const c = $('#hClock'); if (c) c.innerHTML = clockHtml(); }, 15000);
-
-/* ═══════════ Red neuronal de fondo (ligera; se pausa si no se ve) ═══════════ */
-(function net() {
-  const c = $('#net'), x = c.getContext('2d'); let W, H, pts = [], raf = 0, last = 0;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function size() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); const n = Math.round(Math.min(48, W * H / 30000)); pts = Array.from({length: n}, () => ({x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .16, vy: (Math.random() - .5) * .16})); }
-  function frame(t) {
-    raf = requestAnimationFrame(frame); if (t - last < 40) return; last = t; x.clearRect(0, 0, W, H);
-    for (const p of pts) { p.x += p.vx; p.y += p.vy; if (p.x < 0 || p.x > W) p.vx *= -1; if (p.y < 0 || p.y > H) p.vy *= -1; }
-    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const a = pts[i], b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y); if (d < 150) { x.strokeStyle = `rgba(130,150,255,${(1 - d / 150) * .14})`; x.lineWidth = 1; x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); x.stroke(); } }
-    x.fillStyle = 'rgba(170,185,255,.45)'; for (const p of pts) { x.beginPath(); x.arc(p.x, p.y, 1.2, 0, 7); x.fill(); }
-  }
-  size(); addEventListener('resize', size);
-  if (!reduce) { raf = requestAnimationFrame(frame); document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAnimationFrame(raf); else raf = requestAnimationFrame(frame); }); }
-})();
+/* ── Carga ── */
+let BOOTED = false;
+function bootDone() { if (BOOTED) return; BOOTED = true; setTimeout(() => $('#boot').classList.add('off'), 150); }
+setTimeout(bootDone, 7000);
 
 /* ═══════════ Puente para Neura (neura.js) ═══════════ */
+const TABS = SUBS;
 window.NB = {
   signedIn: () => !!S.user,
   md, toast,
@@ -896,13 +916,14 @@ window.NB = {
   pick() { pickFiles(S.view === 'brain' ? S.cur : 'auto'); },
   snapshot() {
     const G = window.BrainGraphs, TN = Object.fromEntries(TABS.map(t => [t[0], t[1]]));
-    const where = S.view === 'brain' ? `cerebro «${(brain() || {}).name}» · pestaña ${TN[S.tab] || S.tab}` : ({home: 'Núcleo (inicio)', bots: 'Carpeta de bots', memories: 'Recuerdos', ask: 'Preguntar', settings: 'Ajustes'})[S.view] || S.view;
+    const where = S.view === 'brain' ? `cerebro «${(brain() || {}).name}» · ${TN[S.tab] || S.tab}` : ({graph: 'Grafo de conocimiento (inicio)', bots: 'Carpeta de bots', memories: 'Recuerdos', ask: 'Preguntar', settings: 'Ajustes'})[S.view] || S.view;
     const st = a => a === false ? 'pausado' : 'conectado';
-    return {view: S.view, tab: S.tab, where, name: firstName(), conn: {novahub: st(S.conn.novahub) + (S.status.novahub ? ', última sincronización ' + ago(S.status.novahub.at) : ', sin sincronizar aún'), vortex: st(S.conn.vortex) + (S.status.vortex ? ', última sincronización ' + ago(S.status.vortex.at) : ', sin sincronizar aún')},
+    return {view: S.view === 'graph' ? 'home' : S.view, tab: S.tab, where, name: firstName(), conn: {novahub: st(S.conn.novahub) + (S.status.novahub ? ', última sincronización ' + ago(S.status.novahub.at) : ', sin sincronizar aún'), vortex: st(S.conn.vortex) + (S.status.vortex ? ', última sincronización ' + ago(S.status.vortex.at) : ', sin sincronizar aún')},
       brains: S.brains.map(b => { const n = notesOf(b.id), e = eventsOf(b), x = G.stats(n, e, b.learned), h = G.hubs(n, e); return {id: b.id, name: b.name, level: x.level, notes: n.length, files: n.filter(isFile).length, masters: x.masters, events: e.length, week: x.week, sources: (b.sources || []).map(q => (APP[q] || {n: q}).n).join(' y '), toVortex: !!b.toVortex, learnedAgo: b.learned && b.learned.at ? ago(b.learned.at) : 'nunca', learned: b.learned && b.learned.text ? b.learned.text.replace(/\s+/g, ' ').slice(0, 450) : '', top: h.slice(0, 3).map(q => q.name + ' (' + q.items.length + ')').join(', ')}; })};
   }
 };
 
-try { const v = new URLSearchParams(location.search).get('view'); if (v === 'ai') location.replace('../mi-ia/'); else if (['home', 'memories', 'ask', 'settings', 'bots'].includes(v)) S.view = v; } catch {}
+try { const v = new URLSearchParams(location.search).get('view'); if (v === 'ai') location.replace('../mi-ia/'); else if (['memories', 'ask', 'settings', 'bots'].includes(v)) { UI.tabs = [{k: 'graph'}, {k: v}]; UI.ti = 1; } } catch {}
+syncView();
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 boot();
