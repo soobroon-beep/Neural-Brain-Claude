@@ -10,7 +10,7 @@
   const APP_ORIGIN = 'https://soobroon-beep.github.io'; // origen permitido (cuando se llama desde el servidor nocturno)
   const FREE_URL = 'https://text.pollinations.ai/openai';
   const APPS = { novahub: 'Nova Hub', vortex: 'VORTEX', neural: 'Neural Brain', inkbot: 'InkBot' };
-  const KINDS = { nota: 'Nota', regla: 'Regla', estrategia: 'Estrategia', trader: 'Trader', leccion: 'Lección' };
+  const KINDS = { nota: 'Nota', regla: 'Regla', estrategia: 'Estrategia', trader: 'Trader', leccion: 'Lección', archivo: 'Archivo' };
 
   const clip = (s, n) => { s = String(s == null ? '' : s).trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const fmtDay = ms => { try { return new Date(ms).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'America/Mexico_City' }); } catch { return ''; } };

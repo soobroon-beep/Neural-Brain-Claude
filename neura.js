@@ -229,8 +229,8 @@ ${ACTIONS}`;
   /* ───────── Recorrido guiado ───────── */
   let tourI = -1;
   const TOUR = [
-    {t: 'Bienvenido', go: n => n.go('home'), hl: '.hero', text: 'Esta es tu casa: **tus cerebros**. Arriba ves cuánto les has dado y si **Nova Hub** y **VORTEX** están mandando recuerdos (punto verde = sincronizado).'},
-    {t: 'Cerebros', go: n => n.go('home'), hl: '.brains', text: 'Cada tarjeta es un **cerebro** con su propio entrenamiento. La minigráfica es su crecimiento de 14 días. Puedes crear los que quieras con **Nuevo cerebro**.'},
+    {t: 'Bienvenido', go: n => n.go('home'), hl: '.nexus', text: 'Este es tu **núcleo neural**: el cerebro central se alimenta de todos tus **mini cerebros**, y ellos de **Nova Hub**, **VORTEX** e **InkBot**. Los destellos son información llegando. Toca un cerebro para abrirlo, o **arrastra archivos** encima para que los aprenda.'},
+    {t: 'Cerebros', go: n => n.go('home'), hl: '.brains', text: 'Cada tarjeta es un **cerebro** con su propio entrenamiento y nivel. Tus **bots** viven juntos en la carpeta **Bots**. Puedes crear los que quieras con **Nuevo cerebro**.'},
     {t: 'Evolución', go: n => n.go('brain', {brain: n.snapshot().brains[0].id, tab: 'graph'}), hl: '.netcard', text: 'Aquí ves crecer a un cerebro: su **nivel**, la **red neuronal** (cada punto es algo que le diste y los destellos son cómo lo alimentas), su crecimiento y con qué lo alimentas. Toca un centro para ver sus elementos.'},
     {t: 'Enseñanzas', go: n => n.go('brain', {tab: 'teach'}), hl: '.toolbar', text: 'En **Enseñanzas** le das lo que sabes: reglas, estrategias, traders, lecciones o notas. La **estrella** la vuelve **regla maestra**. Si pegas la transcripción de un video, la resumo en reglas.'},
     {t: 'Recuerdos', go: n => n.go('brain', {tab: 'memories'}), hl: '#tabBody', text: 'Los **Recuerdos** llegan solos de tus apps cada pocas horas: lo que creas, completas o borras en Nova Hub y lo que haces en VORTEX. Con la **×** el cerebro lo olvida.'},

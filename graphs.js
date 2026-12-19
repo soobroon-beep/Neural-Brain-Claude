@@ -6,8 +6,8 @@
 (function (root) {
   'use strict';
   const DAY = 864e5;
-  const KIND_LABEL = {regla: 'Reglas', estrategia: 'Estrategias', trader: 'Traders', leccion: 'Lecciones', nota: 'Notas'};
-  const KIND_COLOR = {master: '#f2c46d', regla: '#ff8aa0', estrategia: '#8fb0ff', trader: '#c6a8ff', leccion: '#6fe0c0', nota: '#b8c2d6'};
+  const KIND_LABEL = {regla: 'Reglas', estrategia: 'Estrategias', trader: 'Traders', leccion: 'Lecciones', nota: 'Notas', archivo: 'Archivos'};
+  const KIND_COLOR = {master: '#f2c46d', regla: '#ff8aa0', estrategia: '#8fb0ff', trader: '#c6a8ff', leccion: '#6fe0c0', nota: '#b8c2d6', archivo: '#5ad1ff'};
   const APP_COLOR = {vortex: '#7d8dff', novahub: '#ff9a6a'};
   // tipos de recuerdo agrupados en familias fáciles de leer
   const FAMILY = [
