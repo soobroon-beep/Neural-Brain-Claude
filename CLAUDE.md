@@ -30,6 +30,6 @@ Su segundo cerebro (PWA, JS puro). Lo alimentan Nova Hub, VORTEX e InkBot. Es la
 - `ai-core-lib.js`, `brain-learn.js` y `graphs.js` también los carga Mi IA: no cambiar sus funciones sin revisar esa app.
 
 ## Mapa
-- `app.js`, `app.css` (interfaz) · `graph-view.js`, `graphs.js` (grafo) · `neura.js` (agente guía) · `ingest.js` (archivos y PDF) · `brain-learn.js`, `ai-core-lib.js` (aprender) · `scripts/` (servidor nocturno)
+- `app.js`, `app.css` (interfaz) · `graph-view.js`, `graphs.js` (grafo) · `neura.js` (agente guía) · `ingest.js` (archivos y PDF) · `brain-learn.js`, `ai-core-lib.js` (aprender) · `week-review.js` (repaso semanal, corre los lunes) · `scripts/` (servidor nocturno)
 - `legacy.html` es la versión vieja: no leer ni tocar.
 - Pruebas: `node --test tests/*.test.js`

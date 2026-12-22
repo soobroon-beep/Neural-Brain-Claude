@@ -20,6 +20,7 @@ async function run() {
   for (const u of users) {
     const brains = (await u.collection('brains').get()).docs; if (!brains.length) continue;
     const evs = (await u.collection('events').where('at', '>=', now - DAYS * 864e5).orderBy('at', 'desc').limit(2500).get()).docs.map(d => Object.assign({ id: d.id }, d.data()));
+    const ink = []; // recuerdos de InkBot (viven dentro de su cerebro): también cuentan en el repaso semanal
     for (const b of brains) {
       if (b.id === '_core') continue; // Mi IA aprende aparte (abajo)
       const brain = Object.assign({ id: b.id }, b.data()); if (brain.autoLearn === false) { skipped++; continue; }
@@ -28,7 +29,7 @@ async function run() {
       let all = evs;
       if ((brain.sources || []).includes('inkbot')) {
         const ib = (await b.ref.collection('inkbot').where('at', '>=', now - DAYS * 864e5).orderBy('at', 'desc').limit(800).get()).docs.map(d => Object.assign({ id: d.id, app: 'inkbot' }, d.data()));
-        all = evs.concat(ib);
+        all = evs.concat(ib); ink.push(...ib);
       }
       const mine = L.brainEvents(brain, all), since = (brain.learned && brain.learned.at) || 0;
       const fresh = mine.some(e => (e.sync || e.at || 0) > since) || notes.some(n => (n.updatedAt || n.createdAt || 0) > since);
@@ -40,7 +41,7 @@ async function run() {
         done++;
       } catch (e) { failed++; console.warn('Un cerebro no pudo aprender:', String(e.message || e).slice(0, 160)); }
     }
-    try { const r = await Core.runCore(u, {events: evs, force}); if (!r.skipped) { core.users++; core.reports += r.reports; core.proposals += r.proposals; core.learned += r.learned; } }
+    try { const r = await Core.runCore(u, {events: evs, weekEvents: evs.concat(ink), force}); if (!r.skipped) { core.users++; core.reports += r.reports; core.proposals += r.proposals; core.learned += r.learned; } }
     catch (e) { console.warn('Mi IA no pudo correr:', String(e.message || e).slice(0, 160)); }
   }
   console.log(`Aprendizaje: ${done} cerebro(s) actualizados, ${skipped} sin novedades, ${failed} con error.`);

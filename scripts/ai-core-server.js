@@ -3,10 +3,11 @@
      1) Actualiza su perfil «Lo que sabe de ti» con TODO (memoria, cerebros, recuerdos, bots, agenda, tus 👍/👎).
      2) Corre las vigilancias que ya tocaban (incluido el resumen diario) y deja los informes en Mi IA → Vigilancias.
      3) Si hubo datos nuevos de los bots, los analiza y deja mejoras propuestas en Mi IA → Bots (tú decides).
+     3b) Los lunes escribe el repaso semanal (week-review.js); si un lunes no corrió, lo hace al día siguiente.
      4) Guarda la foto del día de cuánto sabe (gráfica de crecimiento).
    Nunca imprime datos de usuarios (los repos son públicos). */
 'use strict';
-const A = require('../ai-core-lib.js'), L = require('../brain-learn.js');
+const A = require('../ai-core-lib.js'), L = require('../brain-learn.js'), W = require('../week-review.js');
 const MAX_WATCHES = 4;
 
 async function runCore(u, o) {
@@ -69,6 +70,16 @@ async function runCore(u, o) {
       }
     } catch (e) { console.warn('Mi IA: el análisis de bots falló:', String(e.message || e).slice(0, 140)); }
   }
+
+  // 3b) Repaso semanal: uno por semana (su id es la semana, así nunca se repite ni pisa el que ya leíste)
+  try {
+    const wid = W.range(now).id, ref = sub('reports').doc(wid), had = await ref.get();
+    if (!had.exists || had.data().partial) {
+      const last = (await get(sub('reports').orderBy('at', 'desc').limit(40))).find(x => x.kind === 'weekly' && x.week !== wid);
+      const rep = await W.makeReview({events: o.weekEvents || evs, now, name, chat: L.chat, agenda: C.gcal && C.gcal.events, masters: brains.flatMap(b => b.masters || []), last: last && last.text});
+      if (rep) { await ref.set(Object.assign({watch: 'Repaso semanal', by: 'servidor', read: false, at: Date.now()}, rep)); res.reports++; }
+    }
+  } catch (e) { console.warn('Repaso semanal:', String(e.message || e).slice(0, 140)); }
 
   // 4) Foto del día
   try {

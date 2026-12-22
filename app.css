@@ -389,5 +389,13 @@ body.out #welcome{display:block}
   .li .acts{opacity:1}
   .ev .ibt{opacity:1}
 }
+/* ── Repaso semanal ── */
+.ti .ct.new{color:var(--acc2)}
+.wkh{margin:4px 0 20px;gap:8px;flex-wrap:wrap}.wkh select{width:auto;max-width:100%;min-height:36px}
+.wr{font-size:15px;line-height:1.6;margin:0 0 20px}
+.wk{padding:18px 0;border-top:1px solid var(--bd)}.wk h3{font-size:17px;font-weight:600;margin:8px 0 6px}.wk p{margin:0;font-size:14px;line-height:1.65;max-width:70ch}
+.wa{display:flex;gap:12px;flex-wrap:wrap}.wa span{font-size:12px;color:var(--tx2);display:flex;align-items:center;gap:6px}.wa span::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--c)}
+.wk .wn{display:flex;gap:8px;margin-top:10px;color:var(--tx)}.wn svg{width:16px;height:16px;margin-top:4px;color:var(--ok)}
+.wk details{margin-top:10px;color:var(--tx2);font-size:13px}.wk summary{cursor:pointer;padding:6px 0}.wk ul{margin:4px 0;padding-left:18px;line-height:1.7}
 @media(hover:none){.li .acts,.ev .ibt{opacity:1}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

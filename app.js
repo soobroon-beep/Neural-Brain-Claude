@@ -140,6 +140,7 @@ function attach() {
     migrateLocal(); softRender();
   }, e => console.warn(e)));
   listenEvents();
+  unsubs.push(U().collection('brains').doc('_core').collection('reports').orderBy('at', 'desc').limit(80).onSnapshot(s => { S.weeks = s.docs.map(d => Object.assign({id: d.id}, d.data())).filter(x => x.kind === 'weekly').sort((a, b) => String(b.week).localeCompare(String(a.week))); softRender(); }, () => {}));
   unsubs.push(U().collection('settings').doc('connections').onSnapshot(s => { S.conn = Object.assign({novahub: true, vortex: true}, s.data() || {}); softRender(); }, () => {}));
   unsubs.push(U().collection('settings').doc('status').onSnapshot(s => { S.status = s.data() || {}; softRender(); }, () => {}));
 }
@@ -350,7 +351,7 @@ const STAGES = [[1, 'Semilla'], [3, 'Despertando'], [5, 'Conectando'], [8, 'Cons
 const mobile = () => innerWidth <= 900;
 const SUBS = [['resumen', 'Resumen', 'net'], ['teach', 'Enseñanzas', 'learn'], ['files', 'Archivos', 'file'], ['memories', 'Recuerdos', 'clock'], ['learned', 'Lo que sabe', 'wand'], ['ask', 'Chat', 'chat'], ['config', 'Ajustes', 'gear']];
 const SUBMAP = {graph: 'resumen', teach: 'teach', files: 'files', memories: 'memories', learned: 'learned', ask: 'ask', config: 'config'};
-const VIEWS = {graph: ['Grafo', 'net'], memories: ['Recuerdos', 'clock'], ask: ['Preguntar', 'chat'], settings: ['Ajustes', 'gear'], bots: ['Bots', 'folder']};
+const VIEWS = {graph: ['Grafo', 'net'], memories: ['Recuerdos', 'clock'], ask: ['Preguntar', 'chat'], settings: ['Ajustes', 'gear'], bots: ['Bots', 'folder'], week: ['Repaso semanal', 'target']};
 const UI = (() => { try { return JSON.parse(localStorage.getItem('nb5_ui') || '{}'); } catch { return {}; } })();
 UI.tabs = Array.isArray(UI.tabs) && UI.tabs.length ? UI.tabs : [{k: 'graph'}]; UI.ti = Math.min(UI.ti || 0, UI.tabs.length - 1);
 UI.open = UI.open || {bots: false}; UI.rp = UI.rp !== false; UI.exp = UI.exp !== false; UI.hide = UI.hide || []; UI.gctl = !!UI.gctl;
@@ -452,7 +453,7 @@ function render(soft) {
   if (soft && S.view === 'brain' && S.tab === 'ask' && $('#chatLog')) { paintChat(); return; }
   if (soft && S.view === 'ask' && $('#chatLog')) { paintChat(); return; }
   if (soft && S.view === 'brain' && S.tab === 'resumen' && S.lgv && S.lgv.alive() && S.lsig === tab().id + graphSig()) return;
-  m.innerHTML = `<div class="view">${({graph: graphView, brain: brainView, bots: botsView, memories: memoriesView, ask: askView, settings: settingsView})[S.view]()}</div>`;
+  m.innerHTML = `<div class="view">${({graph: graphView, brain: brainView, bots: botsView, memories: memoriesView, ask: askView, settings: settingsView, week: weekView})[S.view]()}</div>`;
   if (soft) { m.firstElementChild.style.animation = 'none'; m.scrollTop = keep; }
   if (focus && $('#' + focus)) { const el = $('#' + focus); el.focus(); if (val != null && el.value !== val) el.value = val; try { el.setSelectionRange(sel, sel); } catch {} }
   afterRender();
@@ -462,6 +463,8 @@ function afterRender() {
   const gb = $('#gBox'); if (gb && !gb.dataset.on) { gb.dataset.on = 1; S.gsig = graphSig(); S.gv = GraphView.mount(gb, graphData(), {hidden: UI.hide, onOpen: openNode, onHover: peek, onTime: t => { const el = $('#gTime'); if (!el) return; el.hidden = !t; if (t) el.textContent = new Date(t).toLocaleDateString('es-MX', {day: 'numeric', month: 'short', year: 'numeric'}); }}); }
   const lb = $('#lBox'); if (lb && !lb.dataset.on) { lb.dataset.on = 1; S.lsig = tab().id + graphSig(); S.lgv = GraphView.mount(lb, graphData(tab().id), {onOpen: openNode, onHover: peek}); }
   if (S.view === 'ask' || (S.view === 'brain' && S.tab === 'ask')) { paintChat(); loadChat(brain().id); }
+  const ws = $('#wkSel'); if (ws) ws.onchange = () => { S.wk = ws.value; render(true); };
+  if (S.view === 'week') { const w = (S.weeks || []).find(x => x.id === S.wk) || (S.weeks || [])[0]; if (w && !w.read) { w.read = true; U().collection('brains').doc('_core').collection('reports').doc(w.id).set({read: true}, {merge: true}).catch(() => {}); } }
 }
 function chrome() { ribbon(); explorer(); tabbar(); rpanel(); statusbar(); mobileBars(); document.body.classList.toggle('no-rp', !UI.rp); document.body.classList.toggle('no-exp', !UI.exp); }
 
@@ -486,6 +489,7 @@ function explorer() {
     <div class="tree">
       <button class="ti ${S.view === 'graph' ? 'on' : ''}" data-go="graph" data-drop="auto">${ic('net')}<span class="nm">Grafo de conocimiento</span></button>
       <button class="ti ${S.view === 'memories' ? 'on' : ''}" data-go="memories">${ic('clock')}<span class="nm">Recuerdos</span><span class="ct">${allEvents().length}</span></button>
+      <button class="ti ${S.view === 'week' ? 'on' : ''}" data-go="week">${ic('target')}<span class="nm">Repaso semanal</span>${(S.weeks || []).some(w => !w.read) ? '<span class="ct new">nuevo</span>' : ''}</button>
       <button class="ti ${S.view === 'ask' ? 'on' : ''}" data-go="ask">${ic('chat')}<span class="nm">Preguntar</span></button>
       <div class="tsec">Cerebros</div>
       ${regular().map(b => brainItem(b)).join('')}
@@ -664,6 +668,26 @@ function configTab(b) {
 function memoriesView() {
   return `<div class="doc"><div class="crumb"><button data-go="graph">Neural Brain</button>${ic('chev')}<span>Recuerdos</span></div><div class="dt" style="--c:#8b7cf6"><span class="ico">${ic('clock')}</span><h1>Recuerdos</h1></div><p class="dsub">Lo que haces en Nova Hub, VORTEX e InkBot llega aquí solo. Toca uno para ver el detalle; con la × el cerebro lo olvida.</p>${timeline(allEvents().sort((a, b) => (b.at || 0) - (a.at || 0)), false)}</div>`;
 }
+/* ── Repaso semanal: 3 hallazgos que cruzan tus apps (week-review.js). Se escribe solo cada lunes. ── */
+function weekView() {
+  const ws = S.weeks || [], w = ws.find(x => x.id === S.wk) || ws[0], appN = a => (APP[a] || {n: 'Agenda'}).n, appC = a => (APP[a] || {c: '#3ecf8e'}).c;
+  const hallazgo = h => `<article class="wk"><div class="wa">${(h.apps || []).map(a => `<span style="--c:${appC(a)}">${esc(appN(a))}</span>`).join('')}</div><h3>${esc(h.titulo)}</h3><p>${esc(h.texto)}</p>${h.accion ? `<p class="wn">${ic('check')}${esc(h.accion)}</p>` : ''}<details><summary>En qué datos se basa</summary><ul>${(h.datos || []).map(d => `<li><b>${esc(appN(d.app))}</b> ${esc(d.texto)}</li>`).join('')}</ul></details></article>`;
+  return `<div class="doc"><div class="crumb"><button data-go="graph">Neural Brain</button>${ic('chev')}<span>Repaso semanal</span></div>
+    <div class="dt" style="--c:#8b7cf6"><span class="ico">${ic('target')}</span><h1>Repaso semanal</h1></div><p class="dsub">Cada lunes, hasta 3 hallazgos que cruzan lo que hiciste en Nova Hub, VORTEX e InkBot.</p>
+    <div class="row wkh">${ws.length ? `<select class="inp" id="wkSel" aria-label="Semana">${ws.map(x => `<option value="${esc(x.id)}" ${w && x.id === w.id ? 'selected' : ''}>${esc(String(x.title || '').replace('Repaso semanal · ', ''))}${x.partial ? ' (en curso)' : ''}</option>`).join('')}</select>` : ''}<button class="btn" data-act="weekNow" ${S.wkBusy ? 'disabled' : ''}>${ic('wand')}${S.wkBusy ? 'Revisando…' : 'Ver cómo va esta semana'}</button></div>
+    ${w ? `${w.resumen ? `<p class="wr">${esc(w.resumen)}</p>` : ''}${(w.hallazgos || []).length ? w.hallazgos.map(hallazgo).join('') : `<div class="empty">${ic('target')}<b>Sin hallazgos esta semana</b>No hubo suficiente en dos apps para cruzar datos.</div>`}` : `<div class="empty">${ic('target')}<b>Tu primer repaso llega el lunes</b>Si quieres verlo ya, pulsa «Ver cómo va esta semana».</div>`}</div>`;
+}
+async function weekNow() {
+  if (S.wkBusy) return; S.wkBusy = true; render(true);
+  try {
+    const now = Date.now(), from = now - 15 * 864e5, evs = (await U().collection('events').where('at', '>=', from).orderBy('at', 'desc').limit(1500).get()).docs.map(d => Object.assign({id: d.id}, d.data()));
+    const core = await U().collection('brains').doc('_core').get(), g = core.exists && core.data().gcal;
+    const x = await WeekReview.makeReview({events: evs.concat(...Object.values(S.ib)), now, current: true, name: firstName(), chat: L.chat, agenda: g && g.events, masters: S.brains.flatMap(b => notesOf(b.id).filter(n => n.master).map(n => n.text))});
+    if (!x) toast('Esta semana todavía no hay actividad para revisar');
+    else { await U().collection('brains').doc('_core').collection('reports').doc(x.id).set(Object.assign({watch: 'Repaso semanal', by: 'app', read: true, at: now}, x)); S.wk = x.id; }
+  } catch (e) { console.warn(e); toast('No se pudo hacer el repaso; inténtalo en un momento'); }
+  S.wkBusy = false; render(true);
+}
 function askView() { return `<div class="chatw">${chatInner(brain(), true)}</div>`; }
 function chatBody(b) { return chatInner(b, false); }
 function chatInner(b, pick) {
@@ -735,7 +759,7 @@ function eventPreview(id) {
 let PAL = {q: '', i: 0, items: []};
 const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function palItems(q) {
-  const cmds = [['Enseñar algo', 'learn', () => teachSheet(), 'Ctrl N'], ['Subir archivos', 'upload', () => pickFiles(S.view === 'brain' ? S.cur : 'auto')], ['Nuevo cerebro', 'plus', () => newBrainSheet()], ['Abrir grafo de conocimiento', 'net', () => go('graph')], ['Ver cómo creció el cerebro', 'bolt', () => { go('graph'); setTimeout(() => S.gv && S.gv.animate(), 300); }], ['Preguntar', 'chat', () => go('ask')], ['Recuerdos', 'clock', () => go('memories')], ['Ajustes', 'gear', () => go('settings')], ['Aprender ahora (cerebro abierto)', 'wand', () => learnNow()]].map(([t, i, f, hk]) => ({g: 'Comandos', t, i, f, hk}));
+  const cmds = [['Enseñar algo', 'learn', () => teachSheet(), 'Ctrl N'], ['Subir archivos', 'upload', () => pickFiles(S.view === 'brain' ? S.cur : 'auto')], ['Nuevo cerebro', 'plus', () => newBrainSheet()], ['Abrir grafo de conocimiento', 'net', () => go('graph')], ['Ver cómo creció el cerebro', 'bolt', () => { go('graph'); setTimeout(() => S.gv && S.gv.animate(), 300); }], ['Preguntar', 'chat', () => go('ask')], ['Recuerdos', 'clock', () => go('memories')], ['Repaso semanal', 'target', () => go('week')], ['Ajustes', 'gear', () => go('settings')], ['Aprender ahora (cerebro abierto)', 'wand', () => learnNow()]].map(([t, i, f, hk]) => ({g: 'Comandos', t, i, f, hk}));
   const brs = S.brains.map(b => ({g: 'Cerebros', t: isBot(b) ? b.bot.name : b.name, sub: isBot(b) ? 'Bot' : '', c: b.color, f: () => go('brain', {brain: b.id})}));
   let all = cmds.concat(brs);
   if (q) {
@@ -793,6 +817,7 @@ document.addEventListener('click', async e => {
     case 'logout': if (confirm('¿Cerrar sesión en Neural Brain?')) { await firebase.auth().signOut(); } break;
     case 'teach': if (!S.user || !S.brains.length) return; teachSheet(); break;
     case 'feedMenu': if (!S.user || !S.brains.length) return; feedMenu(); break;
+    case 'weekNow': weekNow(); break;
     case 'pick': pickFiles(d.drop || (S.view === 'brain' ? S.cur : 'auto')); break;
     case 'pal': document.body.classList.remove('d-exp', 'd-rp'); openPal(); break;
     case 'toggleExp': UI.exp = !UI.exp; saveUI(); chrome(); break;
@@ -916,7 +941,7 @@ window.NB = {
   pick() { pickFiles(S.view === 'brain' ? S.cur : 'auto'); },
   snapshot() {
     const G = window.BrainGraphs, TN = Object.fromEntries(TABS.map(t => [t[0], t[1]]));
-    const where = S.view === 'brain' ? `cerebro «${(brain() || {}).name}» · ${TN[S.tab] || S.tab}` : ({graph: 'Grafo de conocimiento (inicio)', bots: 'Carpeta de bots', memories: 'Recuerdos', ask: 'Preguntar', settings: 'Ajustes'})[S.view] || S.view;
+    const where = S.view === 'brain' ? `cerebro «${(brain() || {}).name}» · ${TN[S.tab] || S.tab}` : ({graph: 'Grafo de conocimiento (inicio)', bots: 'Carpeta de bots', memories: 'Recuerdos', ask: 'Preguntar', settings: 'Ajustes', week: 'Repaso semanal'})[S.view] || S.view;
     const st = a => a === false ? 'pausado' : 'conectado';
     return {view: S.view === 'graph' ? 'home' : S.view, tab: S.tab, where, name: firstName(), conn: {novahub: st(S.conn.novahub) + (S.status.novahub ? ', última sincronización ' + ago(S.status.novahub.at) : ', sin sincronizar aún'), vortex: st(S.conn.vortex) + (S.status.vortex ? ', última sincronización ' + ago(S.status.vortex.at) : ', sin sincronizar aún')},
       brains: S.brains.map(b => { const n = notesOf(b.id), e = eventsOf(b), x = G.stats(n, e, b.learned), h = G.hubs(n, e); return {id: b.id, name: b.name, level: x.level, notes: n.length, files: n.filter(isFile).length, masters: x.masters, events: e.length, week: x.week, sources: (b.sources || []).map(q => (APP[q] || {n: q}).n).join(' y '), toVortex: !!b.toVortex, learnedAgo: b.learned && b.learned.at ? ago(b.learned.at) : 'nunca', learned: b.learned && b.learned.text ? b.learned.text.replace(/\s+/g, ' ').slice(0, 450) : '', top: h.slice(0, 3).map(q => q.name + ' (' + q.items.length + ')').join(', ')}; })};
