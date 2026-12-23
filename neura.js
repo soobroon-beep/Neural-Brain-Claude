@@ -1,5 +1,5 @@
-/* NEURA · tu guía dentro de NEURAL BRAIN (como Nexus Pixel en VORTEX y Cortex en Nova Hub).
-   Es el icono hecho personaje: dos nubes-cerebro (morada y lila) unidas por sinapsis, con ojos de luz.
+/* ZELDA · tu guía dentro de NEURAL BRAIN (la misma Zelda de Nova Hub, Mi IA y Nova Agents).
+   Es su agente personal en 3D, el mismo personaje en todas sus apps.
    Se asoma escondida en la orilla; al tocarla sale y platica contigo. Te explica qué es cada cosa, cómo se conecta
    todo (Nova Hub, VORTEX, la IA de VORTEX), cómo va cada cerebro y te lleva a donde quieras («llévame a…»).
    Hace un recorrido guiado, da consejos de vez en cuando y entiende la voz. IA gratuita (BrainLearn.chat); sin conexión
@@ -17,42 +17,19 @@
   const nrm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ───────── El personaje (SVG) ───────── */
-  let uidN = 0;
-  function face(size) {
-    const i = ++uidN;
-    return `<svg class="nr-svg" viewBox="0 0 132 104" width="${size || 74}" height="${(size || 74) * 104 / 132}" aria-hidden="true">
-      <defs>
-        <linearGradient id="nrL${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5cff"/><stop offset="1" stop-color="#5426d1"/></linearGradient>
-        <linearGradient id="nrR${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4c4ff"/><stop offset="1" stop-color="#9b7cf6"/></linearGradient>
-        <radialGradient id="nrS${i}" cx=".35" cy=".25" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-        <filter id="nrG${i}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      </defs>
-      <g class="nr-body">
-        <g class="nr-right" fill="url(#nrR${i})"><circle cx="78" cy="44" r="17"/><circle cx="96" cy="38" r="16"/><circle cx="111" cy="52" r="15"/><circle cx="106" cy="70" r="14"/><circle cx="86" cy="70" r="15"/><rect x="72" y="44" width="40" height="30" rx="12"/></g>
-        <g class="nr-left" fill="url(#nrL${i})"><circle cx="34" cy="40" r="17"/><circle cx="52" cy="34" r="17"/><circle cx="64" cy="50" r="15"/><circle cx="24" cy="58" r="15"/><circle cx="44" cy="70" r="16"/><circle cx="62" cy="68" r="12"/><rect x="24" y="42" width="40" height="32" rx="12"/></g>
-        <ellipse cx="44" cy="36" rx="18" ry="9" fill="url(#nrS${i})"/><ellipse cx="92" cy="40" rx="14" ry="7" fill="url(#nrS${i})"/>
-        <g class="nr-syn" stroke="#120d33" stroke-width="5" stroke-linecap="round" fill="none" opacity=".9">
-          <path class="s1" d="M30 58H70"/><path class="s2" d="M44 67H80q7 0 7-7"/><path class="s3" d="M38 76H62"/>
-        </g>
-        <g class="nr-eyes" filter="url(#nrG${i})"><rect class="nr-eye l" x="40" y="32" width="10" height="15" rx="5" fill="#fff"/><rect class="nr-eye r" x="86" y="34" width="10" height="15" rx="5" fill="#fff"/></g>
-        <path class="nr-mouth" d="M60 47q6 5 12 0" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" filter="url(#nrG${i})"/>
-        <g class="nr-cheek" fill="#ff8ad1" opacity="0"><ellipse cx="34" cy="49" rx="5" ry="2.6"/><ellipse cx="102" cy="50" rx="5" ry="2.6"/></g>
-      </g>
-      <g class="nr-spark" fill="#e7dcff"><path d="M120 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M10 18l1.4 3.4 3.4 1.4-3.4 1.4L10 27.6l-1.4-3.4L5.2 22.8l3.4-1.4z"/></g>
-    </svg>`;
-  }
+  /* ───────── El personaje: Zelda en 3D (zelda/zelda.js) ───────── */
+  const face = (size, view) => `<zelda-bot view="${view || 'head'}" style="width:${size}px;height:${size}px"></zelda-bot>`;
   window.NeuraFace = face;
 
   /* ───────── Estilos ───────── */
   const css = `
 #nr{position:fixed;z-index:50;right:0;bottom:calc(160px + env(safe-area-inset-bottom));pointer-events:none}
 @media(min-width:980px){#nr{bottom:28px}}
-#nr .nr-av{pointer-events:auto;position:relative;display:block;padding:6px;transform:translateX(46%) rotate(-14deg);transition:transform .7s cubic-bezier(.34,1.56,.64,1),filter .4s;filter:drop-shadow(0 10px 24px rgba(110,70,255,.55))}
+#nr .nr-av{pointer-events:auto;position:relative;display:block;padding:6px;transform:translateX(44%) rotate(-12deg);transition:transform .7s cubic-bezier(.34,1.56,.64,1),filter .4s;filter:none}
 #nr .nr-av:hover{transform:translateX(34%) rotate(-10deg)}
 #nr.peek .nr-av{transform:translateX(18%) rotate(-6deg)}
 #nr.out .nr-av{transform:translateX(-12px) rotate(0)}
-#nr .nr-av::after{content:'';position:absolute;left:18%;right:18%;bottom:2px;height:10px;border-radius:50%;background:radial-gradient(rgba(140,100,255,.55),transparent 70%);filter:blur(3px);animation:nrShadow 4s ease-in-out infinite}
+#nr .nr-av::after{display:none;content:'';position:absolute;left:18%;right:18%;bottom:2px;height:10px;border-radius:50%;background:radial-gradient(rgba(140,100,255,.55),transparent 70%);filter:blur(3px);animation:nrShadow 4s ease-in-out infinite}
 .nr-svg{display:block;overflow:visible}
 .nr-body{animation:nrFloat 4s ease-in-out infinite;transform-origin:66px 60px}
 .nr-eye{transform-box:fill-box;transform-origin:center;animation:nrBlink 5.2s infinite}
@@ -74,18 +51,18 @@
 @keyframes nrTalk{to{transform:scaleY(1.9)}}
 @keyframes nrHop{40%{transform:translateY(-14px) scale(1.04,.96)}}
 @keyframes nrTw{50%{opacity:.3;transform:scale(.8)}}
-#nrTip{position:fixed;z-index:51;right:96px;bottom:calc(178px + env(safe-area-inset-bottom));max-width:min(270px,calc(100vw - 120px));padding:12px 14px;border-radius:18px 18px 6px 18px;font-size:13px;line-height:1.45;color:#eef3fb;background:rgba(16,18,34,.86);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(160,130,255,.3);box-shadow:0 14px 40px -12px rgba(0,0,0,.7);cursor:pointer;opacity:0;transform:translateY(8px) scale(.96);transition:all .45s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+#nrTip{position:fixed;z-index:51;right:100px;bottom:calc(178px + env(safe-area-inset-bottom));max-width:min(270px,calc(100vw - 120px));padding:12px 14px;border-radius:18px 18px 6px 18px;font-size:13px;line-height:1.45;color:#eef3fb;background:rgba(16,18,34,.86);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(160,130,255,.3);box-shadow:0 14px 40px -12px rgba(0,0,0,.7);cursor:pointer;opacity:0;transform:translateY(8px) scale(.96);transition:all .45s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
 #nrTip.on{opacity:1;transform:none;pointer-events:auto}
 #nrTip b{color:#cbb8ff}
 #nrTip small{display:block;color:#8592a8;font-size:11px;margin-top:5px}
-@media(min-width:980px){#nrTip{bottom:52px;right:104px}}
+@media(min-width:980px){#nrTip{bottom:64px;right:124px}}
 #nrP{position:fixed;z-index:55;right:12px;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));height:min(72dvh,620px);display:flex;flex-direction:column;border-radius:26px;background:rgba(10,12,24,.82);-webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6);border:1px solid rgba(255,255,255,.1);box-shadow:0 30px 80px -20px rgba(0,0,0,.85),0 0 0 1px rgba(140,100,255,.08) inset;opacity:0;transform:translateY(24px) scale(.97);transform-origin:bottom right;pointer-events:none;transition:opacity .35s,transform .55s cubic-bezier(.34,1.56,.64,1);overflow:hidden}
 #nrP.on{opacity:1;transform:none;pointer-events:auto}
 #nrP.nr-mini{height:auto;max-height:46dvh}
-@media(min-width:980px){#nrP{left:auto;right:110px;bottom:24px;width:400px;height:min(78dvh,640px)}}
+@media(min-width:980px){#nrP{left:auto;right:146px;bottom:24px;width:400px;height:min(78dvh,640px)}}
 #nrP::before{content:'';position:absolute;inset:-40% -30% auto auto;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(130,90,255,.22),transparent 70%);pointer-events:none}
 .nrp-h{display:flex;align-items:center;gap:10px;padding:14px 14px 10px;border-bottom:1px solid rgba(255,255,255,.07);position:relative}
-.nrp-h .nrp-av{width:46px;flex:0 0 46px}
+.nrp-h .nrp-av{width:52px;flex:0 0 52px}
 .nrp-h b{display:block;font-size:15px}.nrp-h small{display:block;color:#8592a8;font-size:11.5px;margin-top:1px}
 .nrp-h .grow{flex:1;min-width:0}
 .nrp-x{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;color:#8592a8;transition:background .25s,color .25s}.nrp-x:hover{background:rgba(255,255,255,.06);color:#fff}.nrp-x svg{width:18px;height:18px}
@@ -113,23 +90,23 @@ body.nr-tour [data-nr-hl]{position:relative;z-index:1;box-shadow:0 0 0 2px rgba(
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   /* ───────── DOM ───────── */
-  const root = document.createElement('div'); root.id = 'nr'; root.innerHTML = `<button class="nr-av" aria-label="Hablar con Neura, tu guía">${face(78)}</button>`;
+  const root = document.createElement('div'); root.id = 'nr'; root.innerHTML = `<button class="nr-av" aria-label="Hablar con Zelda, tu guía">${face(132, 'full')}</button>`;
   const tipEl = document.createElement('div'); tipEl.id = 'nrTip'; tipEl.setAttribute('role', 'status');
-  const panel = document.createElement('section'); panel.id = 'nrP'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Neura, tu guía');
+  const panel = document.createElement('section'); panel.id = 'nrP'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Zelda, tu guía');
   const ICX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   const ICMIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
   const ICSEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   const ICTRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-  panel.innerHTML = `<div class="nrp-h"><span class="nrp-av" id="nrPAv">${face(46)}</span><div class="grow"><b>Neura</b><small id="nrSub">Tu guía en Neural Brain</small></div><button class="nrp-x" id="nrClr" aria-label="Borrar la plática" title="Borrar la plática">${ICTRASH}</button><button class="nrp-x" id="nrX" aria-label="Cerrar">${ICX}</button></div>
+  panel.innerHTML = `<div class="nrp-h"><span class="nrp-av" id="nrPAv">${face(52)}</span><div class="grow"><b>Zelda</b><small id="nrSub">Tu guía en Neural Brain</small></div><button class="nrp-x" id="nrClr" aria-label="Borrar la plática" title="Borrar la plática">${ICTRASH}</button><button class="nrp-x" id="nrX" aria-label="Cerrar">${ICX}</button></div>
     <div class="nrp-log" id="nrLog" aria-live="polite"></div>
     <div class="nrp-chips" id="nrChips"></div>
-    <form class="nrp-f" id="nrF"><button type="button" id="nrMic" aria-label="Dictar">${ICMIC}</button><textarea id="nrIn" rows="1" placeholder="Pregúntale a Neura…"></textarea><button class="send" aria-label="Enviar">${ICSEND}</button></form>`;
+    <form class="nrp-f" id="nrF"><button type="button" id="nrMic" aria-label="Dictar">${ICMIC}</button><textarea id="nrIn" rows="1" placeholder="Pregúntale a Zelda…"></textarea><button class="send" aria-label="Enviar">${ICSEND}</button></form>`;
   document.body.append(root, tipEl, panel);
   const $ = s => panel.querySelector(s), av = root.querySelector('.nr-av');
-  const mood = (m, ms) => { for (const el of [av, $('#nrPAv')]) { el.classList.remove('think', 'talk', 'happy', 'look-l', 'look-r'); if (m) el.classList.add(m); } if (ms) setTimeout(() => mood(''), ms); };
+  const mood = (m, ms) => { for (const el of [av, $('#nrPAv')]) { el.classList.remove('think', 'talk', 'happy', 'look-l', 'look-r'); if (m) el.classList.add(m); const z = el.querySelector('zelda-bot'); if (z) z.setAttribute('mood', {think: 'think', talk: 'talk', happy: 'happy', 'look-l': 'listen', 'look-r': 'listen'}[m] || 'idle'); } if (ms) setTimeout(() => mood(''), ms); };
   function show() { root.hidden = !cfg.on || !NB().signedIn(); if (root.hidden) { closeP(); hideTip(); } }
 
-  /* ───────── Lo que Neura sabe de la app ───────── */
+  /* ───────── Lo que Zelda sabe de la app ───────── */
   const GUIDE = `NEURAL BRAIN (la app donde vives) es el «segundo cerebro» de Payi. Partes:
 - CEREBROS: puede tener varios (de inicio: Trading, Vida y proyectos, Tatuaje, IA y tecnología). Cada uno se entrena distinto: elige de qué app aprende (Nova Hub, VORTEX o ninguna) y qué le enseñas. «Nuevo cerebro» crea otro.
 - PESTAÑAS de cada cerebro: Evolución (gráficos: nivel, red neuronal, crecimiento de 30 días y «con qué lo alimentas»), Enseñanzas, Recuerdos, Lo que sabe, Preguntar y Ajustes.
@@ -137,14 +114,14 @@ body.nr-tour [data-nr-hl]{position:relative;z-index:1;box-shadow:0 0 0 2px rgba(
 - RECUERDOS: llegan solos de sus apps. Un conector en el servidor (GitHub Actions, cada pocas horas, aunque todo esté cerrado) compara su cuenta y manda lo nuevo. De Nova Hub: notas, proyectos, tareas (creadas, completadas, borradas), hábitos, recordatorios, eventos y diario. De VORTEX: lista de seguimiento, alertas, ideas Long/Short con sus niveles, indicadores activados, scripts Pine, bots de Nova Bot Lab y sus resultados, operaciones del diario de trading y cada actualización publicada de la app. Con la × el cerebro olvida un recuerdo. No agrega nada a esas apps: solo mira.
 - LO QUE SABE: la IA resume «Lo que sé de ti» (en qué está, cómo trabaja/opera, lo que le funciona, lo que repite y le cuesta, cómo mejorar). Aprende sola cada noche a las 3:20 a. m. si hubo novedades, o con «Aprender ahora». Ahí también va «Cómo quieres que te ayude este cerebro» (instrucciones).
 - PREGUNTAR: chat con un cerebro; responde con lo que sabe, lo que le enseñó y sus recuerdos.
-- MI IA: su IA PERSONAL ahora es una APP APARTE (soobroon-beep.github.io/mi-ia/, se abre desde Ajustes → «Mi IA» o el menú lateral). Usa todo a la vez: todos los cerebros, los recuerdos, su propia memoria, Google Calendar/Gmail y los bots. Tiene chat con historial (aprende de lo que él cuenta y de sus 👍/👎), Crecimiento (núcleo que crece), Vigilancias con informes (resumen diario 8:00, revisión de bots 21:00), Bots (cuál mejora, análisis y propuestas), Memoria, Conexiones y una Guía. Su memoria vive aquí, en Neural Brain (no hay dos memorias). Tú (Neura) eres la guía de Neural Brain.
+- MI IA: su IA PERSONAL ahora es una APP APARTE (soobroon-beep.github.io/mi-ia/, se abre desde Ajustes → «Mi IA» o el menú lateral). Usa todo a la vez: todos los cerebros, los recuerdos, su propia memoria, Google Calendar/Gmail y los bots. Tiene chat con historial (aprende de lo que él cuenta y de sus 👍/👎), Crecimiento (núcleo que crece), Vigilancias con informes (resumen diario 8:00, revisión de bots 21:00), Bots (cuál mejora, análisis y propuestas), Memoria, Conexiones y una Guía. Su memoria vive aquí, en Neural Brain (no hay dos memorias). Tú (Zelda) eres la guía de Neural Brain.
 - AJUSTES DEL CEREBRO: nombre, icono, color, de dónde aprende, «Pasárselo a la IA de VORTEX» y «Aprender solo cada noche».
 - CONEXIÓN CON VORTEX: los cerebros con «Pasárselo a la IA de VORTEX» mandan sus reglas maestras, estrategias y lo aprendido a «Analizar gráfico» (agrega la sección «Según tu estrategia») y al «Briefing del día» de VORTEX. Nexus Pixel no lo usa. Llega en la siguiente sincronización (en unas horas).
-- AJUSTES GENERALES: cuenta, conexiones (pausar Nova Hub o VORTEX), icono de la app (16 opciones; el principal es el de fondo blanco con las dos nubes morada y lila), Neura (mostrar y consejos), descargar todo el cerebro, versión anterior.
+- AJUSTES GENERALES: cuenta, conexiones (pausar Nova Hub o VORTEX), icono de la app (16 opciones; el principal es el de fondo blanco con las dos nubes morada y lila), Zelda (mostrar y consejos), descargar todo el cerebro, versión anterior.
 - CEREBROS DE BOTS: un cerebro puede ser el «cerebro de un bot» de Nova Bot Lab (VORTEX) (Nuevo cerebro → «hazlo el cerebro de un bot», o ya creado: «Bot · Señales v2.7 1H»). Solo ve lo de SU bot: versiones, resultados, experimentos y paper trading. Cada noche (00:17 CDMX) el servidor prueba ideas para mejorar el bot: consejos del entrenador, 1-2 ideas de la IA guiadas por lo que sabe el cerebro y el optimizador. Las prueba con velas reales y solo propone una versión CANDIDATA si gana fuera de muestra (validación y prueba), sin más caída y sin romper las reglas maestras (nunca sube riesgo, tamaño ni apalancamiento; no cambia moneda ni temporalidad). Recuerda lo que falló para no repetirlo. Si la candidata gana se aplica sola A PRUEBA en la simulación en vivo; un vigilante la compara con la anterior y, si rinde peor, regresa sola a la que funcionaba y prueba otra variante de ese parámetro (nunca repite la que falló). Nunca opera con dinero real. En Evolución se ve «Experimentos del bot». En Ajustes del cerebro: «Mejorarlo solo cada noche» y «Desconectar el bot». Sus reglas maestras (p. ej. riesgo máx. 2 %, 5x) son los límites del bot.
 - NIVEL: cada enseñanza suma 8 puntos, cada regla maestra 12 más, cada recuerdo 1 y aprender 40.
 - Todo se guarda en su cuenta de Google (Firebase). La IA es gratuita.
-- TÚ: Neura, el personaje del icono (dos nubes-cerebro unidas). Ayudas en toda la app.`;
+- TÚ: Zelda, su agente personal: un espíritu cósmico yin-yang con ojos de estrella, carpas tatuadas, máquina de tatuar como varita y monedas en órbita. Ayudas en toda la app.`;
   const ACTIONS = `ACCIONES: si conviene llevarlo a algún lado o hacer algo, escribe al FINAL de tu respuesta una o más marcas (no las expliques):
 {{ir:home}} {{ir:memories}} {{ir:ask}} {{ir:settings}} · {{cerebro:ID:PESTAÑA}} con PESTAÑA = graph|teach|memories|learned|ask|config · {{enseñar}} (abre «Enseñar algo») · {{aprender:ID}} (aprende ahora) · {{tour}} (recorrido guiado).`;
   function context() {
@@ -154,14 +131,14 @@ Conexiones: Nova Hub ${s.conn.novahub}, VORTEX ${s.conn.vortex}.
 Sus cerebros:
 ${s.brains.map(b => `- ${b.name} (id ${b.id}): nivel ${b.level}, ${b.notes} enseñanzas (${b.masters} reglas maestras), ${b.events} recuerdos, ${b.week} nuevos esta semana; aprende de ${b.sources || 'nada (solo lo que le enseñan)'}${b.toVortex ? '; conectado a la IA de VORTEX' : ''}; aprendió ${b.learnedAgo}. Lo más grande: ${b.top || '—'}.${b.learned ? ' Lo que sabe (resumen): ' + b.learned : ''}`).join('\n')}`;
   }
-  const SYS = () => `Eres NEURA, la guía y asistente de la app Neural Brain. Respondes SIEMPRE en español, cálida, clara, breve (máx. ~140 palabras salvo que pida detalle), con markdown sencillo y sin emojis. Explicas qué es cada cosa, cómo se integra todo y cómo va cada cerebro; das ideas concretas para entrenarlos mejor. Si te pregunta por sus datos, usa SOLO el contexto; no inventes. No das asesoría financiera.
+  const SYS = () => `Eres ZELDA, el agente personal de IA del usuario (la misma en Nova Hub, Mi IA, Neural Brain y Nova Agents); aquí eres su guía en la app Neural Brain. Respondes SIEMPRE en español, cálida, clara, breve (máx. ~140 palabras salvo que pida detalle), con markdown sencillo y sin emojis. Explicas qué es cada cosa, cómo se integra todo y cómo va cada cerebro; das ideas concretas para entrenarlos mejor. Si te pregunta por sus datos, usa SOLO el contexto; no inventes. No das asesoría financiera.
 ${GUIDE}
 ${context()}
 ${ACTIONS}`;
 
   /* Respuestas sin IA (sin conexión o si la IA falla) */
   const LOCAL = [
-    [/hola|buenas|hey/, () => `¡Hola${NB().snapshot().name ? ', ' + NB().snapshot().name : ''}! Soy **Neura**, tu guía en Neural Brain. Te explico cualquier cosa de la app, te digo cómo va cada cerebro y te llevo a donde quieras. ¿Empezamos con un recorrido?`, [['Hazme el recorrido', 'tour']]],
+    [/hola|buenas|hey/, () => `¡Hola${NB().snapshot().name ? ', ' + NB().snapshot().name : ''}! Soy **Zelda**, tu guía en Neural Brain. Te explico cualquier cosa de la app, te digo cómo va cada cerebro y te llevo a donde quieras. ¿Empezamos con un recorrido?`, [['Hazme el recorrido', 'tour']]],
     [/recuerd|conector|sincron|llega|nova ?hub/, () => `Los **Recuerdos** llegan solos: un conector en el servidor revisa Nova Hub y VORTEX cada pocas horas (aunque todo esté cerrado) y te trae lo nuevo: lo que creas, editas, completas o borras. No cambia nada en esas apps, solo mira. Con la **×** el cerebro olvida un recuerdo.`, [['Ver recuerdos', 'go:memories']]],
     [/vortex|ia de vortex|analizar grafico|briefing/, () => `Los cerebros con **«Pasárselo a la IA de VORTEX»** mandan tus reglas maestras, estrategias y lo que aprendieron a «Analizar gráfico» (agrega «Según tu estrategia») y al «Briefing del día». Nexus Pixel no lo usa. Se activa en los **Ajustes** de cada cerebro.`, []],
     [/ensen|regla|estrateg|trader|leccion|maestra/, () => `En **Enseñanzas** le das lo que sabes: notas, reglas, estrategias, traders (pega la transcripción y la resumo en reglas) y lecciones. Con la **estrella** una regla se vuelve **maestra**: siempre la toma en cuenta.`, [['Enseñar algo', 'teach']]],
@@ -181,7 +158,7 @@ ${ACTIONS}`;
   const md = t => NB().md(t);
   function paint() {
     const log = $('#nrLog');
-    log.innerHTML = chat.map((m, i) => m.role === 'user' ? `<div class="nrm u">${esc(m.content)}</div>` : `<div class="nrm a">${m.step ? `<div class="nr-step">${esc(m.step)}</div>` : ''}${m.typing ? '<span class="dots"><i></i><i></i><i></i></span>' : md(m.content)}${(m.acts || []).length ? `<div class="acts">${m.acts.map(([l, a], k) => `<button class="${k === 0 ? 'pri' : ''}" data-nra="${esc(a)}">${esc(l)}</button>`).join('')}</div>` : ''}</div>`).join('');
+    log.innerHTML = chat.map((m, i) => m.role === 'user' ? `<div class="nrm u">${esc(m.content)}</div>` : `<div class="nrm a">${m.step ? `<div class="nr-step">${esc(m.step)}</div>` : ''}${m.typing ? '<span class="dots"><i></i><i></i><i></i></span>' : md(m.content.replace(/\bNeura\b/g, 'Zelda'))}${(m.acts || []).length ? `<div class="acts">${m.acts.map(([l, a], k) => `<button class="${k === 0 ? 'pri' : ''}" data-nra="${esc(a)}">${esc(l)}</button>`).join('')}</div>` : ''}</div>`).join('');
     log.scrollTop = log.scrollHeight;
     const v = NB().snapshot().view;
     const chips = v === 'brain' ? ['¿Qué significa esta pestaña?', '¿Cómo va este cerebro?', '¿Cómo lo entreno mejor?'] : v === 'settings' ? ['¿Qué hace cada ajuste?', '¿Cómo cambio el icono?'] : v === 'memories' ? ['¿De dónde salen los recuerdos?', '¿Cada cuánto llegan?'] : ['Hazme un recorrido', '¿Cómo va mi cerebro de trading?', '¿Cómo se conecta con VORTEX?', '¿Qué es cada cosa?'];
@@ -252,7 +229,7 @@ ${ACTIONS}`;
   /* ───────── Abrir / cerrar ───────── */
   function openP() {
     hideTip(); root.classList.add('out'); panel.classList.add('on');
-    if (!chat.length) { const s = NB().snapshot(); chat.push({role: 'assistant', content: `¡Hola${s.name ? ', ' + s.name : ''}! Soy **Neura**, el alma de este icono. Te explico qué es cada cosa, cómo se conecta con **Nova Hub** y **VORTEX**, cómo va cada cerebro, y te llevo a donde quieras.`, acts: [['Hazme el recorrido', 'tour'], ['¿Cómo va mi cerebro?', 'q:¿Cómo van mis cerebros?']]}); saveChat(); mood('happy', 1800); }
+    if (!chat.length) { const s = NB().snapshot(); chat.push({role: 'assistant', content: `¡Hola${s.name ? ', ' + s.name : ''}! Soy **Zelda**, tu agente personal. Te explico qué es cada cosa, cómo se conecta con **Nova Hub** y **VORTEX**, cómo va cada cerebro, y te llevo a donde quieras.`, acts: [['Hazme el recorrido', 'tour'], ['¿Cómo va mi cerebro?', 'q:¿Cómo van mis cerebros?']]}); saveChat(); mood('happy', 1800); }
     paint(); if (innerWidth > 720) setTimeout(() => $('#nrIn').focus(), 350);
   }
   function closeP() { panel.classList.remove('on'); root.classList.remove('out'); endTour(true); stopMic(); }
@@ -298,10 +275,8 @@ ${ACTIONS}`;
     clearTimeout(tipT); tipT = setTimeout(hideTip, 9000);
   }
   tipEl.addEventListener('click', () => { hideTip(); openP(); });
-  setTimeout(() => { if (root.hidden || panel.classList.contains('on')) return; if (!localStorage.getItem('nb3_neura_hi')) { try { localStorage.setItem('nb3_neura_hi', '1'); } catch {} tipEl.innerHTML = '<b>¡Hola! Soy Neura.</b> Tócame y te explico cómo funciona tu cerebro.<small>Toca para platicar</small>'; root.classList.add('peek'); tipEl.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(hideTip, 10000); } else tip(); }, 9000);
+  setTimeout(() => { if (root.hidden || panel.classList.contains('on')) return; if (!localStorage.getItem('nb3_zelda_hi')) { try { localStorage.setItem('nb3_zelda_hi', '1'); } catch {} tipEl.innerHTML = '<b>¡Hola! Soy Zelda.</b> Tócame y te explico cómo funciona tu cerebro.<small>Toca para platicar</small>'; root.classList.add('peek'); tipEl.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(hideTip, 10000); } else tip(); }, 9000);
   setInterval(() => { if (Date.now() - tipShownAt > 4 * 6e4) tip(); }, 6e4);
-  // mira hacia donde está el puntero (desktop)
-  addEventListener('pointermove', e => { if (REDUCED || panel.classList.contains('on')) return; const r = av.getBoundingClientRect(); const dx = e.clientX - (r.left + r.width / 2); const ey = av.querySelector('.nr-eyes'); if (ey && !av.classList.contains('think')) ey.style.transform = `translate(${Math.max(-4, Math.min(4, dx / 120))}px,${Math.max(-3, Math.min(3, (e.clientY - r.top) / 160))}px)`; }, {passive: true});
 
   window.Neura = {open: openP, close: closeP, tour: startTour, ask, cfg: () => Object.assign({}, cfg), set(o) { Object.assign(cfg, o); saveCfg(); show(); }, refresh: show};
   addEventListener('nb-auth', show); show();

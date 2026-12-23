@@ -29,7 +29,10 @@ Su segundo cerebro (PWA, JS puro). Lo alimentan Nova Hub, VORTEX e InkBot. Es la
 - El aprendizaje de cada noche corre desde el repo de VORTEX (`brain-learn.yml`) y usa `scripts/learn.js` de aquí.
 - `ai-core-lib.js`, `brain-learn.js` y `graphs.js` también los carga Mi IA: no cambiar sus funciones sin revisar esa app.
 
+- Su agente guía se llama Zelda (antes Neura) y es el mismo personaje 3D de Nova Hub, Mi IA y Nova Agents. No cambiar personaje ni nombre.
+
 ## Mapa
-- `app.js`, `app.css` (interfaz) · `graph-view.js`, `graphs.js` (grafo) · `neura.js` (agente guía) · `ingest.js` (archivos y PDF) · `brain-learn.js`, `ai-core-lib.js` (aprender) · `week-review.js` (repaso semanal, corre los lunes) · `scripts/` (servidor nocturno)
+- `zelda/` (personaje 3D, igual en las cuatro apps: si se cambia aquí, copiarlo a las demás)
+- `app.js`, `app.css` (interfaz) · `graph-view.js`, `graphs.js` (grafo) · `neura.js` (Zelda, agente guía) · `ingest.js` (archivos y PDF) · `brain-learn.js`, `ai-core-lib.js` (aprender) · `week-review.js` (repaso semanal, corre los lunes) · `scripts/` (servidor nocturno)
 - `legacy.html` es la versión vieja: no leer ni tocar.
 - Pruebas: `node --test tests/*.test.js`

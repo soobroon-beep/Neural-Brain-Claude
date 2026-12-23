@@ -137,7 +137,7 @@ Formato: {"hechos":[{"texto":"","categoria":""}]}`},
 
   /* ───────── El cerebro que responde ───────── */
   function coreSystem(o) {
-    o = o || {}; const name = o.name || 'el usuario', ai = o.aiName || 'Neural', now = o.now || Date.now();
+    o = o || {}; const name = o.name || 'el usuario', ai = !o.aiName || o.aiName === 'Neural' ? 'Zelda' : o.aiName, now = o.now || Date.now();
     const brains = (o.brains || []).map(b => `• ${b.name}${b.desc ? ' — ' + clip(b.desc, 120) : ''}${b.masters && b.masters.length ? '\n  Reglas maestras: ' + b.masters.map(m => clip(m, 160)).join(' | ') : ''}${b.learned ? '\n  Lo que sabe: ' + clip(String(b.learned).replace(/\s+/g, ' '), 700) : ''}`).join('\n');
     const L = o.L, rel = L && o.events ? L.relevant(o.events, o.q || '', o.nEvents || 45).map(e => L.eventLine(e, 180)).join('\n') : '';
     const watches = (o.watches || []).filter(w => w.on !== false).map(w => `- ${clip(w.text, 140)} (${FREQS[w.freq] || w.freq}${w.hour ? ' ' + w.hour : ''})`).join('\n');
