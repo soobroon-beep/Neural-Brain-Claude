@@ -56,5 +56,5 @@ require('node:test')('coreSystem con tope: cabe siempre, conserva instrucciones 
   const o = {name: 'Uno', q: '¿cómo va el koi japonés?', L, brains, facts: Array.from({length: 600}, (_, i) => ({text: 'recuerdo número ' + i + ' con algo de detalle'})), profile: 'perfil '.repeat(500), events: [], bots: []};
   const full = A.coreSystem(o).length; as.ok(full > 25000, 'completo ' + full);
   for (const max of [13000, 8000, 5000]) { const t = A.coreSystem({...o, max}); as.ok(t.length <= max, max + ' → ' + t.length); as.ok(t.startsWith('Eres Zelda') && t.includes('[[accion]]')); }
-  const t = A.coreSystem({...o, max: 13000}); for (const b of brains) as.ok(t.includes('• ' + b.name)); as.ok((t.match(/koi japonés/g) || []).length > 8); console.log('completo', full, '→', t.length);
+  const t = A.coreSystem({...o, max: 13000}); for (const b of brains) as.ok(t.includes('• ' + b.name)); as.strictEqual((t.match(/regla uno regla uno/g) || []).length > 0 && t.split('Reglas maestras:').length - 1, 21); as.strictEqual(t.split('regla dos').length, A.coreSystem(o).split('regla dos').length); as.ok((t.match(/koi japonés/g) || []).length > 8); console.log('completo', full, '→', t.length);
 });

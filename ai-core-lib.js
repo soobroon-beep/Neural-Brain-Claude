@@ -137,7 +137,7 @@ Formato: {"hechos":[{"texto":"","categoria":""}]}`},
 
   /* ───────── El cerebro que responde ───────── */
   /* o.max = tope de letras. Las IAs gratis rechazan mensajes enormes: con tope, los cerebros que tocan la pregunta van con detalle,
-     los demás solo por nombre, y todo se va acortando hasta que cabe. Sin tope, va completo como siempre. */
+     los demás más breves, y todo se va acortando hasta que cabe. Las reglas maestras no se acortan: se recorta lo demás. Sin tope, va completo como siempre. */
   function coreSystem(o) {
     o = o || {}; if (!o.max) return coreText(o);
     let t = ''; for (const k of [1, .75, .55, .4, .28, .18, .1]) { t = coreText(o, k); if (t.length <= o.max) return t; }
@@ -147,7 +147,7 @@ Formato: {"hechos":[{"texto":"","categoria":""}]}`},
     const fit = !!k, n = v => Math.round(v * (k || 1)), qs = words(o.q || ''), hits = b => { let s = 0; const w = words(b.name + ' ' + (b.desc || '') + ' ' + (b.learned || '')); for (const x of qs) if (x.length > 3 && w.has(x)) s++; return s; };
     const top = fit ? new Set((o.brains || []).map(b => [hits(b), b]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(x => x[1])) : null, full = b => !fit || top.has(b);
     const name = o.name || 'el usuario', ai = !o.aiName || o.aiName === 'Neural' ? 'Zelda' : o.aiName, now = o.now || Date.now();
-    const brains = (o.brains || []).map(b => `• ${b.name}${b.desc ? ' — ' + clip(b.desc, full(b) ? 120 : n(90)) : ''}${b.masters && b.masters.length ? '\n  Reglas maestras: ' + b.masters.slice(0, full(b) ? 8 : Math.max(1, n(2))).map(m => clip(m, full(b) ? 160 : 90)).join(' | ') : ''}${b.learned && (full(b) || n(160) >= 40) ? '\n  Lo que sabe: ' + clip(String(b.learned).replace(/\s+/g, ' '), full(b) ? n(700) : n(160)) : ''}`).join('\n');
+    const brains = (o.brains || []).map(b => `• ${b.name}${b.desc ? ' — ' + clip(b.desc, full(b) ? 120 : n(90)) : ''}${b.masters && b.masters.length ? '\n  Reglas maestras: ' + b.masters.map(m => clip(m, 160)).join(' | ') : ''}${b.learned && (full(b) || n(160) >= 40) ? '\n  Lo que sabe: ' + clip(String(b.learned).replace(/\s+/g, ' '), full(b) ? n(700) : n(160)) : ''}`).join('\n');
     const L = o.L, rel = L && o.events ? L.relevant(o.events, o.q || '', n(o.nEvents || (fit ? 30 : 45))).map(e => L.eventLine(e, 180)).join('\n') : '';
     const watches = (o.watches || []).filter(w => w.on !== false).map(w => `- ${clip(w.text, 140)} (${FREQS[w.freq] || w.freq}${w.hour ? ' ' + w.hour : ''})`).join('\n');
     return `Eres ${ai}, la IA PERSONAL de ${name}. Vives dentro de Neural Brain, su segundo cerebro, y lo conoces por todo lo que guarda ahí: sus cerebros (lo que te enseñó), sus recuerdos de Nova Hub (notas, proyectos, tareas, hábitos, diario) y de VORTEX (trading, bots de Nova Bot Lab, alertas, ideas), tu propia memoria de sus conversaciones, y su agenda y correo de Google si los conectó.
