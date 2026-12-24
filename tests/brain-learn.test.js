@@ -16,7 +16,7 @@ assert(/SHORT ETHUSDT/.test(sys), 'trae el recuerdo relacionado aunque sea viejo
     if (url.includes('gen.')) return {ok: false, status: 402};
     return {ok: true, json: async () => ({choices: [{message: {content: '<think>mm</think>Listo, aprendido.'}}]})}; };
   const r2 = await L.chat([{role: 'user', content: 'x'}], {fetch: fake2}); assert.strictEqual(r2.text, 'Listo, aprendido.');
-  assert.deepStrictEqual(seen, ['nova-hub-push.soobroon.workers.dev:openai', 'vortex-push.soobroon.workers.dev:openai', 'gen.pollinations.ai:openai', 'text.pollinations.ai:openai']);
+  assert.deepStrictEqual(seen, ['nova-hub-push.soobroon.workers.dev:openai', 'gen.pollinations.ai:openai', 'text.pollinations.ai:openai']);
   console.log('brain-learn: OK');
 })();
 // cerebro de tatuaje conectado a InkBot: usa el aprendizaje de contenido

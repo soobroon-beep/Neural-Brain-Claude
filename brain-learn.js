@@ -6,7 +6,7 @@
   const GEN_URL = 'https://gen.pollinations.ai/v1/chat/completions';
   const POLLEN_KEY = 'sk_1XvEYtOmiFixsgMve0FAqQz5ghhy7FFT'; // clave gratuita de la app (la misma de VORTEX): nadie escribe claves
   const NH = 'https://nova-hub-push.soobroon.workers.dev/ai'; // 1) servidor de NOVA HUB: Groq / Cloudflare Workers AI (modelos abiertos, gratis)
-  const VX = 'https://vortex-push.soobroon.workers.dev/ai'; // 2) servidor de VORTEX: su propia cadena Groq → Workers AI → Pollinations
+  // VORTEX va aparte (es para el público): las apps personales nunca usan su servidor ni gastan su cupo
   const APP_ORIGIN = 'https://soobroon-beep.github.io'; // origen permitido (cuando se llama desde el servidor nocturno)
   const FREE_URL = 'https://text.pollinations.ai/openai';
   const APPS = { novahub: 'Nova Hub', vortex: 'VORTEX', neural: 'Neural Brain', inkbot: 'InkBot' };
@@ -102,7 +102,7 @@ RECUERDOS RELACIONADOS:\n${relevant(events, q, 60).map(e => eventLine(e, 200)).j
 
   /* Llamada a la IA gratuita, con varias IAs de respaldo (la misma idea que VORTEX):
      1) tu servidor NOVA HUB (Groq / Cloudflare Workers AI: gpt-oss, Llama 3.3, Llama 4, Mistral, Gemma…)
-     2) el servidor de VORTEX, 3) Pollinations con la clave de la app, 4) Pollinations sin clave.
+     2) Pollinations con la clave de la app, 3) Pollinations sin clave.
      Un servicio que contesta «sin créditos» o con un filtro en vez de la respuesta se salta en el acto. */
   /* IAs que se pueden elegir (Mi IA). Gratis y abiertas; los ids son los de CATALOG en worker/ai.mjs de Nova Hub.
      chat(..., {pick: id}) pregunta primero a esa y, si no contesta, sigue sola con las demás. */
@@ -123,7 +123,7 @@ RECUERDOS RELACIONADOS:\n${relevant(events, q, 60).map(e => eventLine(e, 200)).j
   const cleanT = t => String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*?<\/think>/, '').trim();
   async function chat(messages, o) {
     o = o || {}; const f = o.fetch || root.fetch, server = typeof document === 'undefined', end = Date.now() + (o.budget || 180000); let last, genDead = false;
-    const routes = [[NH, '', 'openai', 'servidor NOVA HUB'], [VX, '', 'openai', 'servidor VORTEX']];
+    const routes = [[NH, '', 'openai', 'servidor NOVA HUB']];
     for (const model of o.models || ['openai', 'mistral']) routes.push([GEN_URL, POLLEN_KEY, model, model]);
     routes.push([FREE_URL, '', 'openai', 'pollinations']);
     for (const [url, key, model, label] of routes) {
