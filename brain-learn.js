@@ -113,7 +113,6 @@ RECUERDOS RELACIONADOS:\n${relevant(events, q, 60).map(e => eventLine(e, 200)).j
     { id: 'gemma', name: 'Gemma 4', by: 'Google', good: 'Clara y rinde mucho al día' },
     { id: 'glm', name: 'GLM 4.7 Flash', by: 'Z.ai', good: 'Ligera, buena para textos largos' },
     { id: 'mistral', name: 'Mistral Small', by: 'Mistral', good: 'Directa y ordenada' },
-    { id: 'nemotron', name: 'Nemotron 3', by: 'NVIDIA', good: 'Grande, para preguntas difíciles' },
     { id: 'gpt-oss-mini', name: 'GPT-OSS 20B', by: 'OpenAI', good: 'La más rápida' }
   ];
   async function modelStates(f) { // {id: 'ok' | 'rest' | 'off'} según tu servidor; {} si no contesta
