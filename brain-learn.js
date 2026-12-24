@@ -137,7 +137,7 @@ RECUERDOS RELACIONADOS:\n${relevant(events, q, 60).map(e => eventLine(e, 200)).j
         const j = await r.json(), text = cleanT(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
         if (noCredit(text)) { last = new Error('Sin créditos en ' + label); if (url === GEN_URL) genDead = true; continue; }
         if (looksBad(text)) { last = new Error('Respuesta de filtro'); continue; }
-        if (text && text.length > 5) return { text, model: (j && j.model) || label, used: (j && j.used) || '' };
+        if (text && text.length > 1) return { text, model: (j && j.model) || label, used: (j && j.used) || '' };
         last = new Error('Respuesta vacía');
       } catch (e) { last = e; } finally { clearTimeout(t); }
     }

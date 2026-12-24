@@ -49,3 +49,12 @@ const pb = A.parseBots('{"resumen":"ok","ranking":[{"bot":"señales ia 2.7","est
 assert.strictEqual(pb.propuestas[0].botId, '42'); assert.strictEqual(pb.ranking[0].botId, '42');
 assert(/IDEA APROBADA/.test(A.approvedNote(pb.propuestas[0])));
 console.log('ai-core: OK');
+
+require('node:test')('coreSystem con tope: cabe siempre, conserva instrucciones y todos los cerebros, y da detalle al que toca la pregunta', () => {
+  const A = require('../ai-core-lib.js'), L = require('../brain-learn.js'), as = require('node:assert');
+  const brains = Array.from({length: 21}, (_, i) => ({name: 'Cerebro' + i, desc: 'tema ' + i, learned: (i === 7 ? 'koi japonés espalda ' : 'relleno general ') .repeat(60), masters: ['regla uno '.repeat(12), 'regla dos '.repeat(12)]}));
+  const o = {name: 'Uno', q: '¿cómo va el koi japonés?', L, brains, facts: Array.from({length: 600}, (_, i) => ({text: 'recuerdo número ' + i + ' con algo de detalle'})), profile: 'perfil '.repeat(500), events: [], bots: []};
+  const full = A.coreSystem(o).length; as.ok(full > 25000, 'completo ' + full);
+  for (const max of [13000, 8000, 5000]) { const t = A.coreSystem({...o, max}); as.ok(t.length <= max, max + ' → ' + t.length); as.ok(t.startsWith('Eres Zelda') && t.includes('[[accion]]')); }
+  const t = A.coreSystem({...o, max: 13000}); for (const b of brains) as.ok(t.includes('• ' + b.name)); as.ok((t.match(/koi japonés/g) || []).length > 8); console.log('completo', full, '→', t.length);
+});
