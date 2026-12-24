@@ -104,6 +104,21 @@ RECUERDOS RELACIONADOS:\n${relevant(events, q, 60).map(e => eventLine(e, 200)).j
      1) tu servidor NOVA HUB (Groq / Cloudflare Workers AI: gpt-oss, Llama 3.3, Llama 4, Mistral, Gemma…)
      2) el servidor de VORTEX, 3) Pollinations con la clave de la app, 4) Pollinations sin clave.
      Un servicio que contesta «sin créditos» o con un filtro en vez de la respuesta se salta en el acto. */
+  /* IAs que se pueden elegir (Mi IA). Gratis y abiertas; los ids son los de CATALOG en worker/ai.mjs de Nova Hub.
+     chat(..., {pick: id}) pregunta primero a esa y, si no contesta, sigue sola con las demás. */
+  const MODELS = [
+    { id: 'gpt-oss', name: 'GPT-OSS 120B', by: 'OpenAI', good: 'La más completa para casi todo' },
+    { id: 'qwen', name: 'Qwen 3.8', by: 'Alibaba', good: 'Buena para analizar y razonar' },
+    { id: 'llama', name: 'Llama 3.3', by: 'Meta', good: 'Plática natural en español' },
+    { id: 'gemma', name: 'Gemma 4', by: 'Google', good: 'Clara y rinde mucho al día' },
+    { id: 'glm', name: 'GLM 4.7 Flash', by: 'Z.ai', good: 'Ligera, buena para textos largos' },
+    { id: 'mistral', name: 'Mistral Small', by: 'Mistral', good: 'Directa y ordenada' },
+    { id: 'nemotron', name: 'Nemotron 3', by: 'NVIDIA', good: 'Grande, para preguntas difíciles' },
+    { id: 'gpt-oss-mini', name: 'GPT-OSS 20B', by: 'OpenAI', good: 'La más rápida' }
+  ];
+  async function modelStates(f) { // {id: 'ok' | 'rest' | 'off'} según tu servidor; {} si no contesta
+    try { const c = new AbortController(), t = setTimeout(() => c.abort(), 8000); try { const r = await (f || root.fetch)(NH + '/models', { signal: c.signal }), j = await r.json(), o = {}; for (const m of j.models || []) o[m.id] = m.state; return o; } finally { clearTimeout(t); } } catch { return {}; }
+  }
   const noCredit = t => String(t || '').length < 800 && /enough credits|top up|paid pollen|insufficient (balance|credits)|requires? (a )?paid|free limit reached|queue full/i.test(t);
   const looksBad = t => /^\s*(safety|categories)\s*:/i.test(t) || /^\s*(safe|unsafe)\s*$/i.test(t);
   const cleanT = t => String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^[\s\S]*?<\/think>/, '').trim();
@@ -118,18 +133,18 @@ RECUERDOS RELACIONADOS:\n${relevant(events, q, 60).map(e => eventLine(e, 200)).j
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = ctl ? setTimeout(() => ctl.abort(), Math.min(o.timeout || 90000, end - Date.now())) : 0;
       try {
         const headers = Object.assign({ 'content-type': 'application/json' }, key ? { authorization: 'Bearer ' + key } : {}, server && !key ? { origin: APP_ORIGIN } : {});
-        const r = await f(url, { method: 'POST', signal: ctl && ctl.signal, headers, body: JSON.stringify({ model, messages, max_tokens: o.maxTokens || 1400, temperature: o.temperature == null ? .5 : o.temperature }) });
+        const r = await f(url, { method: 'POST', signal: ctl && ctl.signal, headers, body: JSON.stringify(Object.assign({ model, messages, max_tokens: o.maxTokens || 1400, temperature: o.temperature == null ? .5 : o.temperature }, url === NH && o.pick ? { pick: o.pick } : {}, url === NH && o.task ? { task: o.task } : {})) });
         if (!r.ok) { last = new Error('La IA respondió ' + r.status); if (url === GEN_URL && (r.status === 402 || r.status === 401 || r.status === 403)) genDead = true; continue; }
         const j = await r.json(), text = cleanT(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
         if (noCredit(text)) { last = new Error('Sin créditos en ' + label); if (url === GEN_URL) genDead = true; continue; }
         if (looksBad(text)) { last = new Error('Respuesta de filtro'); continue; }
-        if (text && text.length > 5) return { text, model: (j && j.model) || label };
+        if (text && text.length > 5) return { text, model: (j && j.model) || label, used: (j && j.used) || '' };
         last = new Error('Respuesta vacía');
       } catch (e) { last = e; } finally { clearTimeout(t); }
     }
     throw last || new Error('No hubo respuesta de la IA');
   }
 
-  const api = { APPS, KINDS, eventLine, brainEvents, notesBlock, eventsBlock, learnMessages, askSystem, relevant, distillMessages, chat, clip };
+  const api = { APPS, KINDS, eventLine, brainEvents, notesBlock, eventsBlock, learnMessages, askSystem, relevant, distillMessages, chat, clip, MODELS, modelStates };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BrainLearn = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

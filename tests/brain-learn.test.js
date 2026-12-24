@@ -28,3 +28,10 @@ assert(/SHORT ETHUSDT/.test(sys), 'trae el recuerdo relacionado aunque sea viejo
   assert(/cerebro de tatuaje/.test(m2[0].content) && /Le gustó reel: Revelación al beat/.test(m2[1].content) && /InkBot/.test(m2[1].content));
   console.log('brain-learn inkbot: OK');
 }
+
+require('node:test')('la IA elegida viaja solo a tu servidor y se sabe cuál contestó', async () => {
+  const L = require('../brain-learn.js'), sent = [];
+  const f = async (u, o) => { sent.push([u, JSON.parse(o.body)]); return sent.length === 1 ? {ok: true, json: async () => ({model: 'm', used: 'llama', choices: [{message: {content: 'Aquí estoy.'}}]})} : {ok: false, status: 500}; };
+  const r = await L.chat([{role: 'user', content: 'x'}], {fetch: f, pick: 'llama', task: 'chat'});
+  assert.strictEqual(r.used, 'llama'); assert.strictEqual(sent[0][1].pick, 'llama'); assert.strictEqual(sent[0][1].task, 'chat');
+});
