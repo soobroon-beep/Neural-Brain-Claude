@@ -11,6 +11,7 @@
   const APP_COLOR = {vortex: '#7d8dff', novahub: '#ff9a6a'};
   // tipos de recuerdo agrupados en familias fáciles de leer
   const FAMILY = [
+    [/conversaci[oó]n/, 'Conversaciones con IAs', '#2bd4a4'],
     [/operaci[oó]n/, 'Operaciones', '#4fe0b0'], [/idea de trade/, 'Ideas Long/Short', '#5ad1ff'], [/alerta/, 'Alertas', '#ffb35a'],
     [/experimento/, 'Experimentos', '#f2c46d'], [/versi[oó]n del bot/, 'Versiones', '#c6a8ff'], [/paper/, 'Paper trading', '#4fe0b0'], [/resultado de bot/, 'Resultados', '#8fb0ff'], [/bot|claudio/, 'Bots', '#b48cff'], [/script|indicador/, 'Indicadores', '#7d8dff'], [/seguimiento/, 'Seguimiento', '#8fb0ff'],
     [/riesgo/, 'Riesgo', '#ff8aa0'], [/actualizaci[oó]n/, 'Actualizaciones', '#9aa6bd'], [/dibujo/, 'Dibujos', '#7c87a3'],

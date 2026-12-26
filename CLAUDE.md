@@ -34,5 +34,7 @@ Su segundo cerebro (PWA, JS puro). Lo alimentan Nova Hub, VORTEX e InkBot. Es la
 ## Mapa
 - `zelda/` (personaje 3D, igual en las cuatro apps: si se cambia aquí, copiarlo a las demás)
 - `app.js`, `app.css` (interfaz) · `graph-view.js`, `graphs.js` (grafo) · `neura.js` (Zelda, agente guía) · `ingest.js` (archivos y PDF) · `brain-learn.js`, `ai-core-lib.js` (aprender) · `week-review.js` (repaso semanal, corre los lunes) · `scripts/` (servidor nocturno)
+- Mis IAs (Claude, ChatGPT y Gemini): `mis-ias.js` (pantalla, subir descargas, dirección privada) · `ias-lib.js` (leer las descargas, tapar secretos, resumir) · `scripts/ias-digest.js` (resume de noche; `paciente` reintenta cuando las IAs gratis están llenas). Datos en `brains/ias`: `charlas` (resumen), `textos` (extracto), `privado/llave`. El conector es `worker/ias.mjs` de Nova-HUB: escribe la misma forma, y `tapar` debe ser idéntica en los dos (hay prueba). Lo que recibe Zelda sale de `iasBlock` (`brain-learn.js`). `cola` = falta resumirla.
+- De noche va primero Mi IA y luego los cerebros: el cupo gratis no alcanza siempre para todo.
 - `legacy.html` es la versión vieja: no leer ni tocar.
 - Pruebas: `node --test tests/*.test.js`

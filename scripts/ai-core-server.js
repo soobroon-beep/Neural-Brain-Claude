@@ -14,7 +14,8 @@ async function runCore(u, o) {
   o = o || {}; const core = u.collection('brains').doc(A.CORE_ID), snap = await core.get();
   if (!snap.exists) return {skipped: true};
   const C = snap.data(), sub = n => core.collection(n), now = Date.now(), force = !!o.force, res = {learned: 0, reports: 0, proposals: 0};
-  const evs = o.events || [], name = C.owner || o.name || '';
+  const MAX = 14000; // las IAs gratis rechazan mensajes enormes: con tope, lo que toca la tarea va con detalle
+  const evs = o.events || [], ias = o.ias || [], name = C.owner || o.name || '';
   const get = async (q, map) => { try { return (await q.get()).docs.map(d => map ? map(d) : d.data()); } catch (e) { console.warn('Mi IA: no se pudo leer', String(e.message || e).slice(0, 120)); return []; } };
   const withId = d => Object.assign({id: d.id}, d.data());
   const facts = await get(sub('notes'));
@@ -29,7 +30,7 @@ async function runCore(u, o) {
     brains.push({id: d.id, kind: b.kind, name: b.name, desc: b.desc, learned: b.learned && b.learned.text, masters: notes.filter(n => n.master).map(n => n.text).slice(0, 8)});
   }
   const bots = A.botStats(evs);
-  const ctx = () => ({name, aiName: C.aiName, L, events: evs, facts, bots, brains, watches, profile: C.learned && C.learned.text, style: [C.instructions, C.style].filter(Boolean).join('\n'), gcal: C.gcal, gmail: C.gmail});
+  const ctx = () => ({name, aiName: C.aiName, L, events: evs, ias, facts, bots, brains, watches, profile: C.learned && C.learned.text, style: [C.instructions, C.style].filter(Boolean).join('\n'), gcal: C.gcal, gmail: C.gmail});
 
   // 1) Perfil
   const since = (C.learned && C.learned.at) || 0;
@@ -45,7 +46,7 @@ async function runCore(u, o) {
   // 2) Vigilancias que ya tocaban (el resumen diario es una más)
   for (const w of watches.filter(w => A.watchDue(w, now)).slice(0, MAX_WATCHES)) {
     try {
-      const sys = A.coreSystem(Object.assign(ctx(), {q: w.text, now}));
+      const sys = A.coreSystem(Object.assign(ctx(), {q: w.text, now, max: MAX}));
       const r = await L.chat(w.kind === 'daily' ? A.dailyMessages(sys, 'desde el último resumen') : A.watchMessages(w, sys), {maxTokens: 1200, timeout: 110000});
       const p = w.kind === 'daily' ? {alert: false, title: 'Tu resumen de ' + new Intl.DateTimeFormat('es-MX', {timeZone: A.TZ, weekday: 'long', day: 'numeric', month: 'long'}).format(new Date()), text: A.parseActions(r.text).text} : A.parseWatch(r.text);
       const at = Date.now();
